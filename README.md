@@ -44,6 +44,7 @@ src/
   state/          Contextos: Lab ativo, ganhos PID, progresso e Monitor Serial
   hooks/          usePersistentState, useEvent/useLatest, useFlash, useHashRoute
   components/     Monitor Serial, ErrorBoundary, controles reutilizáveis
+  components/ui/  Botão, abas/rádios (Segmented), painel, placar e barra: a base visual do app
   data/           Conteúdo dos Labs e glossário
   features/
     lessons/      Tela de lições + realce de sintaxe C++
@@ -53,5 +54,12 @@ src/
 
 A lógica dos simuladores (`features/*/engine`) é TypeScript puro, sem React — por isso é coberta por testes
 (`*.test.ts`) com simulações determinísticas.
+
+## Identidade visual
+
+Inspirada no muro de boxes da F1 e na bancada de eletrônica: fundo asfalto, faixa de zebra sob o cabeçalho,
+números de cronometragem em **Saira Condensed**, texto em **Barlow** e código em **JetBrains Mono** (fontes
+servidas pelo próprio site). As cores sempre significam algo: verde = ok/largar, zebra = erro/fora da pista,
+âmbar = atenção, roxo = melhor volta/pista, cobre = fios/bancada. Os tokens ficam em `src/index.css` (`@theme`).
 
 Detalhes da revisão técnica e das melhorias: [docs/AUDITORIA.md](docs/AUDITORIA.md).

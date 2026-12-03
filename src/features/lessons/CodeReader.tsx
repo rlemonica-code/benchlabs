@@ -1,13 +1,15 @@
 import { memo, useDeferredValue, useMemo, useState } from 'react';
-import { Check, Code, Copy, Download, Info, Search, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Download, FileCode2, Lightbulb, Search } from 'lucide-react';
 import { GLOSSARY } from '../../data/glossary';
 import type { Lab } from '../../data/labs';
 import { copyText, downloadText } from '../../lib/browser';
 import { useFlash } from '../../hooks/useFlash';
+import { Button } from '../../components/ui/Button';
+import { Segmented } from '../../components/ui/Segmented';
+import { cx } from '../../components/ui/cx';
 import { TOKEN_CLASS, highlightCpp } from './highlightCpp';
 
 type Mode = 'explore' | 'tour' | 'phrasebook';
-const MODES: [Mode, string][] = [['explore', 'Explorar'], ['tour', 'Tour Guiado'], ['phrasebook', 'Dicionário C++']];
 
 const normalize = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -26,6 +28,7 @@ export const CodeReader = memo(function CodeReader({ lab }: { lab: Lab }) {
   const tourLine = mode === 'tour' ? lab.tourSteps[tourIndex]?.line : null;
   const lines = useMemo(() => highlightCpp(lab.code), [lab.code]);
   const fileName = `firmware_lab0${lab.id}.ino`;
+  const tips = Object.keys(lab.codeExplorations).length;
 
   const glossary = useMemo(() => {
     const q = normalize(deferredQuery.trim());
@@ -39,54 +42,59 @@ export const CodeReader = memo(function CodeReader({ lab }: { lab: Lab }) {
   };
 
   return (
-    <section className="bg-slate-900/90 border border-slate-800 rounded-xl overflow-hidden shadow-2xl" aria-label="Leitor de código">
-      <div className="bg-slate-950 px-4 py-3 border-b border-slate-800 flex items-center justify-between flex-wrap gap-2">
-        <div className="flex items-center gap-2">
-          <Code className="w-4 h-4 text-emerald-400" />
-          <span className="text-xs font-bold font-mono text-slate-200">{fileName}</span>
+    <section className="rounded-xl bg-poco ring-1 ring-line-soft overflow-hidden" aria-label="Leitor de código">
+      <div className="flex items-center justify-between gap-2 flex-wrap px-3 pt-2 bg-box border-b border-line-soft">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-chalk pb-2">
+            <FileCode2 className="w-4 h-4 text-[#5ccfd6]" /> {fileName}
+          </span>
+          <Segmented
+            label="Modo do leitor"
+            variant="tabs"
+            tone="sinal"
+            value={mode}
+            onChange={setMode}
+            className="border-b-0"
+            options={[
+              { value: 'explore', label: 'Explorar', badge: <span className="num text-[12px] text-dim">{tips}</span> },
+              { value: 'tour', label: 'Tour guiado' },
+              { value: 'phrasebook', label: 'Dicionário C++' },
+            ]}
+          />
         </div>
-        <div className="flex items-center bg-slate-900 p-1 rounded-lg border border-slate-800 text-xs" role="tablist" aria-label="Modo do leitor">
-          {MODES.map(([k, l]) => (
-            <button key={k} role="tab" aria-selected={mode === k} onClick={() => setMode(k)}
-              className={`px-3 py-1 rounded-md transition-colors ${mode === k ? 'bg-emerald-500 text-slate-950 font-bold' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
-          ))}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <button onClick={onCopy} className="flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-md border border-slate-700 transition-colors">
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-            <span>{copied ? 'Copiado!' : 'Copiar .INO'}</span>
-          </button>
-          <button onClick={() => downloadText(fileName, lab.code)} title={`Baixar ${fileName} para abrir na Arduino IDE`} aria-label={`Baixar ${fileName}`}
-            className="flex items-center text-xs bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1.5 rounded-md border border-slate-700 transition-colors">
-            <Download className="w-3.5 h-3.5" />
-          </button>
+        <div className="flex items-center gap-1 pb-2">
+          <Button size="xs" variant="ghost" onClick={onCopy} icon={copied ? <Check className="w-3.5 h-3.5 text-go" /> : <Copy className="w-3.5 h-3.5" />}>
+            {copied ? 'Copiado' : 'Copiar'}
+          </Button>
+          <Button size="xs" variant="ghost" onClick={() => downloadText(fileName, lab.code)} title={`Baixar ${fileName} para abrir na Arduino IDE`} aria-label={`Baixar ${fileName}`} icon={<Download className="w-3.5 h-3.5" />}>
+            .ino
+          </Button>
         </div>
       </div>
 
       {mode === 'phrasebook' ? (
-        <div className="p-4 space-y-3 bg-[#0a0f18] max-h-96 overflow-y-auto">
-          <div className="flex items-center gap-2">
-            <h4 className="text-xs font-semibold text-slate-400 uppercase tracking-wider flex-1">Glossário Técnico C++ / Hardware</h4>
-            <label className="relative">
-              <span className="sr-only">Buscar no glossário</span>
-              <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2 top-1/2 -translate-y-1/2" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar termo…"
-                className="bg-slate-950 border border-slate-800 rounded pl-7 pr-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-emerald-500 w-40" />
-            </label>
-          </div>
-          {glossary.length === 0 && <p className="text-xs text-slate-500">Nenhum termo encontrado para “{deferredQuery}”.</p>}
-          {glossary.map((item) => (
-            <div key={item.term} className="p-3 bg-slate-900/80 rounded-lg border border-slate-800 space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-sm font-bold text-emerald-400">{item.term}</span>
-                <span className="text-[10px] uppercase font-mono px-2 py-0.5 bg-slate-800 rounded text-cyan-400 border border-slate-700 shrink-0">{item.category}</span>
+        <div className="p-4 max-h-[440px] overflow-y-auto">
+          <label className="relative block mb-3">
+            <span className="sr-only">Buscar no glossário</span>
+            <Search className="w-4 h-4 text-dim absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar termo, por exemplo PWM"
+              className="w-full h-9 bg-box ring-1 ring-line-soft rounded-md pl-8 pr-3 text-[14px] text-chalk placeholder:text-dim focus:outline-none focus:ring-sinal" />
+          </label>
+          {glossary.length === 0 && <p className="text-[14px] text-dim">Nenhum termo com “{deferredQuery}”.</p>}
+          <dl className="divide-y divide-line-soft">
+            {glossary.map((item) => (
+              <div key={item.term} className="py-3 grid sm:grid-cols-[180px_1fr] gap-x-4 gap-y-1">
+                <dt>
+                  <span className="block font-mono text-[14px] font-bold text-sinal">{item.term}</span>
+                  <span className="text-[12px] text-dim">{item.category}</span>
+                </dt>
+                <dd className="text-[14px] text-fog leading-relaxed">{item.desc}</dd>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">{item.desc}</p>
-            </div>
-          ))}
+            ))}
+          </dl>
         </div>
       ) : (
-        <div className="relative font-mono text-xs bg-[#080c14] overflow-x-auto p-4 leading-relaxed max-h-96 overflow-y-auto">
+        <div className="font-mono text-[13px] leading-[1.7] overflow-x-auto py-3 max-h-[440px] overflow-y-auto">
           <ol>
             {lines.map((tokens, idx) => {
               const lineNum = idx + 1;
@@ -94,20 +102,20 @@ export const CodeReader = memo(function CodeReader({ lab }: { lab: Lab }) {
               const isSelected = selectedLine === lineNum || tourLine === lineNum;
               const content = (
                 <>
-                  <span className="w-6 text-slate-600 text-right select-none text-[11px] shrink-0" aria-hidden="true">{lineNum}</span>
-                  <code className="flex-1 whitespace-pre text-left">
-                    {tokens.length ? tokens.map((t, i) => <span key={i} className={isSelected ? '' : TOKEN_CLASS[t.kind]}>{t.text}</span>) : ' '}
+                  <span className="w-10 pr-3 text-right select-none text-dim/70 shrink-0" aria-hidden="true">{lineNum}</span>
+                  <code className="flex-1 whitespace-pre text-left text-chalk/90">
+                    {tokens.length ? tokens.map((t, i) => <span key={i} className={TOKEN_CLASS[t.kind]}>{t.text}</span>) : ' '}
                   </code>
-                  {hasExpl && <span className="text-[10px] bg-slate-800 text-emerald-400 px-1.5 py-0.5 rounded border border-slate-700 select-none shrink-0">dica</span>}
+                  {hasExpl && mode === 'explore' && <Lightbulb className={cx('w-3.5 h-3.5 mr-3 mt-[5px] shrink-0', isSelected ? 'text-sinal' : 'text-dim group-hover:text-sinal')} aria-hidden="true" />}
                 </>
               );
-              const cls = `w-full flex items-start gap-4 py-0.5 px-2 rounded transition-colors ${isSelected ? 'bg-emerald-950/60 border-l-2 border-emerald-400 text-emerald-200' : 'text-slate-300'}`;
+              const cls = cx('w-full flex items-start border-l-[3px]', isSelected ? 'bg-sinal/10 border-sinal' : 'border-transparent');
               return (
                 <li key={idx}>
                   {hasExpl && mode === 'explore' ? (
                     <button type="button" aria-pressed={isSelected} aria-label={`Linha ${lineNum}: ver explicação`}
                       onClick={() => setSelected(isSelected ? null : { lab: lab.id, line: lineNum })}
-                      className={`${cls} cursor-pointer hover:bg-slate-800/60`}>
+                      className={cx(cls, 'group cursor-pointer hover:bg-raised/60')}>
                       {content}
                     </button>
                   ) : (
@@ -120,22 +128,27 @@ export const CodeReader = memo(function CodeReader({ lab }: { lab: Lab }) {
         </div>
       )}
 
-      {mode === 'explore' && selectedLine && lab.codeExplorations[selectedLine] && (
-        <div className="p-3 bg-emerald-950/40 border-t border-emerald-500/30 text-xs text-emerald-200 flex items-start gap-2.5" aria-live="polite">
-          <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-          <div><span className="font-bold text-emerald-300">Linha {selectedLine}:</span> {lab.codeExplorations[selectedLine]}</div>
+      {mode === 'explore' && (
+        <div className="px-4 py-3 bg-box border-t border-line-soft text-[14px] leading-relaxed min-h-[52px]" aria-live="polite">
+          {selectedLine && lab.codeExplorations[selectedLine] ? (
+            <p className="text-chalk"><span className="num font-bold text-sinal mr-2">Linha {selectedLine}</span>{lab.codeExplorations[selectedLine]}</p>
+          ) : (
+            <p className="text-dim">Clique numa linha com <Lightbulb className="inline w-3.5 h-3.5 -mt-0.5" aria-label="lâmpada" /> para ver o que ela faz.</p>
+          )}
         </div>
       )}
 
       {mode === 'tour' && (
-        <div className="p-3 bg-slate-900 border-t border-slate-800 text-xs flex items-center justify-between gap-2" aria-live="polite">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-cyan-400 shrink-0" />
-            <span className="text-slate-300">Passo {tourIndex + 1} de {lab.tourSteps.length}: {lab.tourSteps[tourIndex]?.text}</span>
-          </div>
+        <div className="px-4 py-3 bg-box border-t border-line-soft flex items-center justify-between gap-3" aria-live="polite">
+          <p className="text-[14px] leading-relaxed text-chalk">
+            <span className="num font-bold text-sinal mr-2">{tourIndex + 1}/{lab.tourSteps.length}</span>
+            {lab.tourSteps[tourIndex]?.text}
+          </p>
           <div className="flex gap-1 shrink-0">
-            <button disabled={tourIndex === 0} onClick={() => setTour({ lab: lab.id, i: tourIndex - 1 })} className="px-2 py-1 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 rounded text-slate-300">Anterior</button>
-            <button disabled={tourIndex >= lab.tourSteps.length - 1} onClick={() => setTour({ lab: lab.id, i: tourIndex + 1 })} className="px-2 py-1 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 rounded text-slate-950 font-bold">Próximo</button>
+            <Button size="icon" variant="outline" aria-label="Passo anterior" disabled={tourIndex === 0} onClick={() => setTour({ lab: lab.id, i: tourIndex - 1 })} icon={<ChevronLeft className="w-4 h-4" />} />
+            <Button size="sm" variant="warn" disabled={tourIndex >= lab.tourSteps.length - 1} onClick={() => setTour({ lab: lab.id, i: tourIndex + 1 })}>
+              Próximo <ChevronRight className="w-4 h-4" />
+            </Button>
           </div>
         </div>
       )}

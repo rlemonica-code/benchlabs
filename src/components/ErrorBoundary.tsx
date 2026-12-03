@@ -34,15 +34,15 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div role="alert" className="m-6 max-w-xl mx-auto bg-rose-950/40 border border-rose-500/50 rounded-xl p-5 text-sm text-rose-100 space-y-3">
-        <div className="font-bold flex items-center gap-2">
-          <TriangleAlert className="w-5 h-5 text-rose-400" /> {this.props.name}: algo deu errado
+      <div role="alert" className="m-6 max-w-xl mx-auto bg-box ring-1 ring-zebra/60 rounded-xl p-5 text-sm text-chalk space-y-3">
+        <div className="font-display text-lg font-bold flex items-center gap-2">
+          <TriangleAlert className="w-5 h-5 text-zebra" /> {this.props.name}: algo deu errado
         </div>
-        <p className="text-rose-200/90 text-xs leading-relaxed">
+        <p className="text-fog leading-relaxed">
           As outras telas continuam funcionando. Se o problema voltar, avise o professor com a mensagem abaixo.
         </p>
-        <pre className="text-[11px] bg-rose-950/60 rounded p-2 whitespace-pre-wrap break-words">{this.state.error.message}</pre>
-        <button onClick={this.retry} className="px-3 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-bold text-xs flex items-center gap-1.5">
+        <pre className="font-mono text-[12px] bg-poco rounded-md p-2 whitespace-pre-wrap break-words text-zebra">{this.state.error.message}</pre>
+        <button onClick={this.retry} className="h-8 px-3 rounded-md bg-chalk hover:bg-white text-asfalto font-semibold text-xs flex items-center gap-1.5">
           <RotateCcw className="w-3.5 h-3.5" /> Tentar de novo
         </button>
       </div>

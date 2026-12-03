@@ -136,7 +136,7 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
     oy = (ch - T.H * k) / 2;
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#0b1220';
+  ctx.fillStyle = '#141920';
   ctx.fillRect(0, 0, cw, ch);
   ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
   // gramado com faixas de corte
@@ -237,38 +237,38 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   }
   // nomes das curvas (coordenadas de tela)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+  ctx.font = '700 13px "Saira Condensed", "Arial Narrow", ui-sans-serif, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const l of T.labels) {
     const sx = l.x * k + ox, sy = l.y * k + oy;
     if (sx < -60 || sy < -20 || sx > cw + 60 || sy > ch + 20) continue;
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(2,6,23,0.85)';
+    ctx.strokeStyle = 'rgba(20,25,32,0.9)';
     ctx.strokeText(l.text, sx, sy);
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = '#eef2f6';
     ctx.fillText(l.text, sx, sy);
   }
   {
     const p = T.pts[0];
     const sx = p.x * k + ox, sy = p.y * k + oy;
-    ctx.font = '800 10px ui-monospace, monospace';
+    ctx.font = '800 13px "Saira Condensed", "Arial Narrow", ui-sans-serif, sans-serif';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(2,6,23,0.9)';
+    ctx.strokeStyle = 'rgba(20,25,32,0.9)';
     ctx.strokeText('LARGADA', sx, sy - 0.16 * k - 6);
-    ctx.fillStyle = '#facc15';
+    ctx.fillStyle = '#ffc23d';
     ctx.fillText('LARGADA', sx, sy - 0.16 * k - 6);
   }
   // minimapa na câmera que segue o carro
   if (ui.cam === 'follow') {
     const mw = 190, mk = mw / T.W, mh = T.H * mk, mx = cw - mw - 12, my = 12;
-    ctx.fillStyle = 'rgba(2,6,23,0.8)';
+    ctx.fillStyle = 'rgba(20,25,32,0.88)';
     ctx.fillRect(mx - 6, my - 6, mw + 12, mh + 12);
     ctx.setTransform(dpr * mk, 0, 0, dpr * mk, dpr * mx, dpr * my);
     ctx.lineWidth = 2.5 / mk;
     ctx.strokeStyle = '#cbd5e1';
     ctx.stroke(paths.path);
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = '#b47cff';
     ctx.beginPath();
     ctx.arc(S.x, S.y, 5 / mk, 0, Math.PI * 2);
     ctx.fill();
@@ -284,7 +284,7 @@ export function drawChart(c: HTMLCanvasElement, S: RunState): void {
   const ctx = c.getContext('2d');
   if (!ctx) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.fillStyle = '#05080f';
+  ctx.fillStyle = '#141920';
   ctx.fillRect(0, 0, w, h);
   const tele = S.tele;
   const span = 8;
@@ -294,18 +294,18 @@ export function drawChart(c: HTMLCanvasElement, S: RunState): void {
   const Y1 = (e: number) => 8 + h1 / 2 - (e / 3500) * (h1 / 2 - 2);
   const Y2 = (p: number) => 16 + h1 + h2 / 2 - (p / 255) * (h2 / 2 - 2);
   // linha perdida (fundo vermelho)
-  ctx.fillStyle = 'rgba(239,68,68,0.18)';
+  ctx.fillStyle = 'rgba(229,56,59,0.2)';
   for (let i = 1; i < tele.length; i++) {
     if (!tele[i].on && tele[i].t >= t0) ctx.fillRect(X(tele[i - 1].t), 6, Math.max(1, X(tele[i].t) - X(tele[i - 1].t)), h - 12);
   }
-  ctx.strokeStyle = '#1e293b';
+  ctx.strokeStyle = '#2a3341';
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(34, Y1(0)); ctx.lineTo(w - 8, Y1(0));
   ctx.moveTo(34, Y2(0)); ctx.lineTo(w - 8, Y2(0));
   ctx.stroke();
-  ctx.fillStyle = '#64748b';
-  ctx.font = '10px ui-monospace, monospace';
+  ctx.fillStyle = '#738090';
+  ctx.font = '600 11px Barlow, ui-sans-serif, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('erro', 2, Y1(0));
@@ -328,14 +328,14 @@ export function drawChart(c: HTMLCanvasElement, S: RunState): void {
     }
     ctx.stroke();
   };
-  line((d) => d.e, Y1, '#22d3ee');
-  line((d) => d.L, Y2, '#34d399');
-  line((d) => d.R, Y2, '#fbbf24');
+  line((d) => d.e, Y1, '#5ccfd6');
+  line((d) => d.L, Y2, '#35d07f');
+  line((d) => d.R, Y2, '#ffc23d');
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#22d3ee';
+  ctx.fillStyle = '#5ccfd6';
   ctx.fillText('erro (pos − 3500)', w - 8, 10);
-  ctx.fillStyle = '#34d399';
+  ctx.fillStyle = '#35d07f';
   ctx.fillText('PWM esq', w - 70, h - 8);
-  ctx.fillStyle = '#fbbf24';
+  ctx.fillStyle = '#ffc23d';
   ctx.fillText('PWM dir', w - 8, h - 8);
 }

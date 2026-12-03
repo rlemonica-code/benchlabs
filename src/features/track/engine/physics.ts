@@ -42,8 +42,8 @@ export interface GainPreset extends GainSet {
 }
 
 export const GAIN_PRESETS: GainPreset[] = [
-  { id: 'lab3', name: 'Lab 03 · só P', kp: 0.05, ki: 0, kd: 0, base: 150, brake: 0, note: 'Firmware do Lab 03: apenas proporcional. Sem derivativo o robô faz zig-zag e escapa.' },
-  { id: 'lab4', name: 'Lab 04 · original', kp: 0.085, ki: 0.0002, kd: 0.45, base: 180, brake: 0, note: 'Ganhos do firmware do Lab 04: Kd baixo para este motor rápido.' },
+  { id: 'lab3', name: 'Só P (Lab 03)', kp: 0.05, ki: 0, kd: 0, base: 150, brake: 0, note: 'Firmware do Lab 03: apenas proporcional. Sem derivativo o robô faz zig-zag e escapa.' },
+  { id: 'lab4', name: 'Original do Lab 04', kp: 0.085, ki: 0.0002, kd: 0.45, base: 180, brake: 0, note: 'Ganhos do firmware do Lab 04: Kd baixo para este motor rápido.' },
   { id: 'seguro', name: 'Ajustado (Kd ≈ 15×Kp)', kp: 0.1, ki: 0, kd: 1.5, base: 150, brake: 0, note: 'Kd proporcional ao Kp: limpo em todas as pistas. Depois acelere seguindo o instrutor.' },
   { id: 'corrida', name: 'Corrida (no limite)', kp: 0.12, ki: 0, kd: 2.0, base: 175, brake: 0.5, note: 'Rápido com freio em curva: limpo no Oval, Interlagos e Monza; escapa em Mônaco e Suzuka.' },
 ];

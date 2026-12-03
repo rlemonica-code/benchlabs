@@ -40,7 +40,7 @@ describe('instrutor de PID', () => {
   });
   it('depois de ajustar, pede uma volta limpa para confirmar', () => {
     const off: OffInfo = { t: 5, corner: null, v: 1.2, skid: true, osc: false, reason: '', cfg: g({ base: 190 }) };
-    expect(coachAdvice(calm, g({ base: 175 }), { ...ctx, off }).title).toBe('Ajuste feito — confirme com uma volta limpa');
+    expect(coachAdvice(calm, g({ base: 175 }), { ...ctx, off }).title).toBe('Ajuste feito: confirme com uma volta limpa');
   });
   it('no teto de aderência sugere o freio em curva', () => {
     expect(coachAdvice(calm, g({ base: 180 }), { ...ctx, skidCeil: 185 }).actions[0].key).toBe('brake');

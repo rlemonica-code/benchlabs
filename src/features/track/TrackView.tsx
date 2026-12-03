@@ -3,6 +3,8 @@
 // 10× por segundo e os eventos (volta, saída de pista, janela de telemetria).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { Segmented } from '../../components/ui/Segmented';
 import { copyText } from '../../lib/browser';
 import { clamp, fmtLap, fmtNum } from '../../lib/format';
 import { useEvent, useLatest } from '../../hooks/useLatest';
@@ -178,7 +180,7 @@ export default function TrackView({ active }: { active: boolean }) {
         const lapAdv = coachAdvice(l.stats, cfgRef.current, { started: true, off: l.offs ? lastOffRef.current : null, skidCeil: skidCeilRef.current });
         serial.push(`[PISTA] Volta ${l.n}: ${fmtLap(l.time)}${l.valid ? '' : ' (inválida: saiu da pista)'}${ev.isBest ? ' ★ melhor volta' : ''}`, l.valid ? 'rx' : 'sys');
         serial.push(`[INSTRUTOR] Volta ${l.n}: nota ${sc}/100 · ${lapAdv.title}${lapAdv.actions[0] ? ` → ${lapAdv.actions[0].label}` : ''}`, 'sys');
-        showBanner({ type: ev.isBest ? 'best' : 'lap', text: `Volta ${l.n} · ${fmtLap(l.time)}${ev.isBest ? ' ★ MELHOR VOLTA' : l.valid ? '' : ' · inválida'}` });
+        showBanner({ type: ev.isBest ? 'best' : 'lap', text: `Volta ${l.n} em ${fmtLap(l.time)}${ev.isBest ? ', melhor volta ★' : l.valid ? '' : ' (inválida)'}` });
         publishSummary();
       } else if (ev.type === 'off') {
         const c = cfgRef.current;
@@ -191,7 +193,7 @@ export default function TrackView({ active }: { active: boolean }) {
         lastOffRef.current = off;
         if (ev.skid) setSkidCeil((cur) => Math.min(cur ?? 999, c.base));
         serial.push(`[PISTA] Saiu da pista${ev.corner ? ` em ${ev.corner}` : ''} a ${fmtNum(ev.v)} m/s — ${ev.reason}`, 'sys');
-        showBanner({ type: 'off', text: `FORA DA PISTA${ev.corner ? ` · ${ev.corner}` : ''} · ${fmtNum(ev.v)} m/s` }, 3500);
+        showBanner({ type: 'off', text: `Fora da pista${ev.corner ? ` em ${ev.corner}` : ''}, a ${fmtNum(ev.v)} m/s` }, 3500);
         publishSummary();
       } else if (ev.type === 'dnf') {
         setRun(false);
@@ -320,50 +322,55 @@ export default function TrackView({ active }: { active: boolean }) {
       />
 
       <section className="order-1 lg:order-2 flex-1 flex flex-col min-h-0 min-w-0" aria-label="Pista">
-        <div className="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-slate-800 bg-[#0c121e]" role="toolbar" aria-label="Controles da corrida">
-          <button onClick={toggleRun} title="Atalho: barra de espaço" className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${running ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'}`}>
-            {running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+        <div className="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-line-soft bg-box" role="toolbar" aria-label="Controles da corrida">
+          <Button size="md" variant={running ? 'warn' : 'go'} onClick={toggleRun} title="Atalho: barra de espaço" icon={running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}>
             {running ? 'Pausar' : hud.t > 0 && !hud.finished ? 'Continuar' : 'Largar'}
-          </button>
-          <button onClick={() => resetRun(true)} className="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1.5 border border-slate-700">
-            <RotateCcw className="w-3.5 h-3.5" /> Reiniciar
-          </button>
-          <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]" role="radiogroup" aria-label="Velocidade da simulação">
-            {SPEEDS.map((s) => (
-              <button key={s} role="radio" aria-checked={simSpeed === s} onClick={() => setSimSpeed(s)} className={`px-2 py-1 rounded-md font-mono ${simSpeed === s ? 'bg-slate-700 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{s}×</button>
-            ))}
+          </Button>
+          <Button size="md" variant="outline" onClick={() => resetRun(true)} icon={<RotateCcw className="w-4 h-4" />}>Reiniciar</Button>
+          <Segmented
+            label="Velocidade da simulação"
+            value={simSpeed}
+            onChange={setSimSpeed}
+            options={SPEEDS.map((s) => ({ value: s, label: <span className="num text-[14px]">{String(s).replace('.', ',')}×</span> }))}
+          />
+          <Segmented
+            label="Câmera"
+            value={cam}
+            onChange={setCam}
+            options={[{ value: 'overview', label: 'Visão geral' }, { value: 'follow', label: 'Seguir robô' }]}
+          />
+          <div className="flex items-center gap-3 ml-1 text-[13px] text-fog">
+            <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showTrail} onChange={(e) => setShowTrail(e.target.checked)} className="w-4 h-4 accent-roxo" /> Rastro</label>
+            <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showGhost} onChange={(e) => setShowGhost(e.target.checked)} className="w-4 h-4 accent-roxo" /> Fantasma da melhor volta</label>
           </div>
-          <div className="flex items-center bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]" role="radiogroup" aria-label="Câmera">
-            <button role="radio" aria-checked={cam === 'overview'} onClick={() => setCam('overview')} className={`px-2 py-1 rounded-md ${cam === 'overview' ? 'bg-slate-700 text-white' : 'text-slate-400'}`}>Visão geral</button>
-            <button role="radio" aria-checked={cam === 'follow'} onClick={() => setCam('follow')} className={`px-2 py-1 rounded-md ${cam === 'follow' ? 'bg-slate-700 text-white' : 'text-slate-400'}`}>Seguir robô</button>
-          </div>
-          <label className="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer"><input type="checkbox" checked={showTrail} onChange={(e) => setShowTrail(e.target.checked)} className="accent-cyan-500" /> Rastro</label>
-          <label className="flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer"><input type="checkbox" checked={showGhost} onChange={(e) => setShowGhost(e.target.checked)} className="accent-cyan-500" /> Fantasma da melhor volta</label>
         </div>
 
-        <div ref={wrapRef} className="relative flex-1 min-h-[420px] h-[60vh] lg:h-auto overflow-hidden">
+        <div ref={wrapRef} className="relative flex-1 min-h-[420px] h-[60vh] lg:h-auto overflow-hidden bg-poco">
           <canvas ref={canvasRef} className="absolute inset-0 block" role="img" aria-label={`Pista ${T.def.name} com o robô seguidor de linha`} />
           <TrackHud h={hud} running={running} />
           {banner && (
-            <div role="status" className={`absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-xl text-sm font-black shadow-2xl border ${banner.type === 'off' ? 'bg-rose-600 border-rose-300 text-white' : banner.type === 'best' ? 'bg-violet-600 border-violet-300 text-white' : 'bg-slate-900 border-slate-600 text-slate-100'}`}>
+            <div role="status" className={`absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg font-display text-[18px] font-bold shadow-[0_10px_28px_rgb(0_0_0/0.45)] ${banner.type === 'off' ? 'bg-zebra text-white' : banner.type === 'best' ? 'bg-roxo text-asfalto' : 'bg-chalk text-asfalto'}`}>
               {banner.text}
             </div>
           )}
           {!running && hud.t === 0 && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-              <div className="bg-slate-950/85 border border-slate-700 rounded-2xl px-5 py-4 text-center shadow-2xl max-w-sm">
-                <div className="text-amber-400 font-black tracking-wider text-sm">{T.def.name.toUpperCase()}</div>
-                <div className="text-slate-300 text-xs mt-1">Ajuste Kp, Ki, Kd e velBase e clique em <b className="text-emerald-300">Largar</b> (ou aperte espaço). O robô lê a fita com os 8 sensores e roda o mesmo PID do firmware: se passar do limite, ele derrapa e sai da pista.</div>
+            <div className="absolute inset-0 z-10 grid place-items-center pointer-events-none">
+              <div className="rounded-xl bg-poco/92 backdrop-blur ring-1 ring-line px-6 py-5 text-center shadow-[0_14px_36px_rgb(0_0_0/0.5)] max-w-sm">
+                <div className="flex justify-center gap-2" aria-hidden="true">
+                  {[0, 1, 2, 3, 4].map((i) => <span key={i} className="w-5 h-5 rounded-full bg-[#3a1416] ring-2 ring-black/60" />)}
+                </div>
+                <div className="mt-3 font-display text-[26px] font-extrabold leading-none text-chalk -skew-x-6">{T.def.name}</div>
+                <p className="mt-2 text-[14px] text-fog leading-relaxed">Ajuste Kp, Ki, Kd e velBase e clique em Largar (ou aperte espaço). Se passar do limite, o robô derrapa e sai da pista.</p>
               </div>
             </div>
           )}
         </div>
 
-        <div className="h-44 shrink-0 border-t border-slate-800 bg-[#0a0f1a] flex flex-col md:flex-row min-h-0">
+        <div className="h-44 shrink-0 border-t border-line-soft bg-box flex flex-col md:flex-row min-h-0">
           <div className="flex-1 min-w-0 p-2">
-            <canvas ref={chartRef} className="w-full h-full block rounded-lg border border-slate-800" role="img" aria-label="Gráfico de erro e PWM dos últimos 8 segundos" />
+            <canvas ref={chartRef} className="w-full h-full block rounded-md ring-1 ring-line-soft" role="img" aria-label="Gráfico de erro e PWM dos últimos 8 segundos" />
           </div>
-          <div className="md:w-72 shrink-0 p-2 overflow-y-auto">
+          <div className="md:w-80 shrink-0 px-3 py-2 overflow-y-auto">
             <LapTable laps={laps} bestN={hud.best?.n ?? null} />
           </div>
         </div>

@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as RME, type PointerEvent as RPE } from 'react';
 import { TriangleAlert } from 'lucide-react';
 import { beep, downloadText } from '../../lib/browser';
-import { clamp, fmtV, snap } from '../../lib/format';
+import { clamp, fmtNum, fmtV, snap } from '../../lib/format';
 import { useEvent, useLatest } from '../../hooks/useLatest';
 import { useFlash } from '../../hooks/useFlash';
 import { useGains, useLab, useProgress } from '../../state/labState';
@@ -645,16 +645,22 @@ export default function BenchView({ active }: { active: boolean }) {
             }}
           >
             <defs>
+              {/* Tapete antiestático da bancada: grade de 10 e marcas em cruz a cada 50 */}
               <pattern id="benchMinor" width="10" height="10" patternUnits="userSpaceOnUse">
-                <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#273749" strokeWidth="0.6" />
+                <path d="M 10 0 L 0 0 0 10" fill="none" stroke="#2e3b4a" strokeWidth="0.6" />
               </pattern>
               <pattern id="benchMajor" width="50" height="50" patternUnits="userSpaceOnUse">
                 <rect width="50" height="50" fill="url(#benchMinor)" />
-                <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#33475d" strokeWidth="1" />
+                <path d="M 50 0 L 0 0 0 50" fill="none" stroke="#38475a" strokeWidth="0.9" />
+                <path d="M -4 0 L 4 0 M 0 -4 L 0 4" stroke="#55657a" strokeWidth="1.1" />
               </pattern>
+              <radialGradient id="benchLight" cx="50%" cy="40%" r="75%">
+                <stop offset="0%" stopColor="#2b3746" />
+                <stop offset="100%" stopColor="#1e2733" />
+              </radialGradient>
               <filter id="ledGlow" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="2.4" /></filter>
             </defs>
-            <rect width="100%" height="100%" fill="#1b2836" />
+            <rect width="100%" height="100%" fill="url(#benchLight)" />
             <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
               <rect x={-3000} y={-3000} width={7000} height={7000} fill="url(#benchMajor)" />
 
@@ -665,9 +671,9 @@ export default function BenchView({ active }: { active: boolean }) {
                   <g key={id} transform={`translate(${p.x} ${p.y})`} onPointerDown={(e) => onPartPointerDown(e, id)} style={{ cursor: tool === 'meter' ? 'default' : 'move' }}>
                     {renderPart(id)}
                     {selPart === id && (
-                      <rect x={-8} y={-8 - partTop[id]} width={def.w + 16} height={def.h + 16 + partTop[id]} rx={8} fill="none" stroke="#38bdf8" strokeDasharray="5 4" strokeWidth={1.3} pointerEvents="none" />
+                      <rect x={-8} y={-8 - partTop[id]} width={def.w + 16} height={def.h + 16 + partTop[id]} rx={8} fill="none" stroke="#ffc23d" strokeDasharray="6 4" strokeWidth={1.4} pointerEvents="none" />
                     )}
-                    <text x={def.w / 2} y={LABEL_Y(id)} textAnchor="middle" fontSize={9} fill="#94a3b8" fontWeight={600} pointerEvents="none">{def.name}</text>
+                    <text x={def.w / 2} y={LABEL_Y(id)} textAnchor="middle" fontSize={10.5} fill="#a6b1be" fontWeight={600} fontFamily="var(--font-display)" pointerEvents="none">{def.name}</text>
                     {sim.running && power.damaged[id] && <DamageMark x={def.w / 2} y={def.h / 2} />}
                   </g>
                 );
@@ -705,7 +711,7 @@ export default function BenchView({ active }: { active: boolean }) {
               {flashPins.map((id) => {
                 if (!ALL_PINS[id]) return null;
                 const P = pinWorld(id, circ.pos);
-                return <circle key={`f${id}`} cx={P.x} cy={P.y} r={9} fill="#facc15" fillOpacity={0.15} stroke="#facc15" strokeWidth={2.4} className="bench-pulse" pointerEvents="none" />;
+                return <circle key={`f${id}`} cx={P.x} cy={P.y} r={9} fill="#ffc23d" fillOpacity={0.15} stroke="#ffc23d" strokeWidth={2.4} className="bench-pulse" pointerEvents="none" />;
               })}
 
               <PinLayer pos={circ.pos} nets={nets} hoverPin={hoverPin} drawingFrom={drawing?.from ?? null} meterMode={tool === 'meter'} onPinDown={onPinDown} onPinUp={onPinUp} onHover={onHover} />
@@ -729,23 +735,25 @@ export default function BenchView({ active }: { active: boolean }) {
 
           {/* Status da simulação */}
           <div className="absolute top-3 left-3 z-20 flex flex-col gap-1.5 pointer-events-none max-w-[60%]" aria-live="polite">
-            <div className={`px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold border w-fit ${sim.running ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-300' : 'bg-slate-950/90 border-slate-700 text-slate-400'}`}>
-              {sim.running ? `● SIMULANDO ${sim.t.toFixed(1)} s` : '○ Simulação parada'} · firmware_lab0{activeLab}.ino
+            <div className={`h-7 px-2.5 rounded-md text-[13px] font-semibold ring-1 w-fit inline-flex items-center gap-2 backdrop-blur ${sim.running ? 'bg-go/15 ring-go/50 text-chalk' : 'bg-poco/85 ring-line text-fog'}`}>
+              <span className={`w-2 h-2 rounded-full ${sim.running ? 'bg-go animate-pulse' : 'bg-dim'}`} />
+              {sim.running ? <>Simulando <b className="num text-[15px]">{fmtNum(sim.t, 1)} s</b></> : 'Simulação parada'}
+              <span className="hidden sm:inline font-mono text-[12px] text-dim">firmware_lab0{activeLab}.ino</span>
             </div>
             {sim.running && frame && (
-              <div className="px-2.5 py-1 rounded-lg text-[10px] font-mono border bg-slate-950/90 border-slate-700 text-slate-300 w-fit">
-                Nano <b className={frame.nanoOn ? 'text-emerald-400' : 'text-rose-400'}>{frame.nanoOn ? 'LIGADO' : 'DESLIGADO'}</b>
-                {' · '}Ponte H <b className={power.l298Vs >= 3 ? 'text-emerald-400' : 'text-slate-500'}>{power.l298Vs >= 3 ? fmtV(power.l298Vs) : 'sem 12V'}</b>
-                {' · '}QRE <b className={power.qreOn ? 'text-emerald-400' : 'text-slate-500'}>{power.qreOn ? 'OK' : 'off'}</b>
-                {frame.calibrating && frame.nanoOn && <span className="text-amber-300"> · calibrando…</span>}
+              <div className="h-7 px-2.5 rounded-md text-[13px] ring-1 bg-poco/85 ring-line text-fog w-fit inline-flex items-center gap-3 backdrop-blur">
+                <span>Nano <b className={frame.nanoOn ? 'text-go' : 'text-zebra'}>{frame.nanoOn ? 'ligado' : 'desligado'}</b></span>
+                <span>Ponte H <b className={power.l298Vs >= 3 ? 'text-go num text-[15px]' : 'text-dim'}>{power.l298Vs >= 3 ? fmtV(power.l298Vs) : 'sem 12V'}</b></span>
+                <span>QRE <b className={power.qreOn ? 'text-go' : 'text-dim'}>{power.qreOn ? 'ok' : 'sem energia'}</b></span>
+                {frame.calibrating && frame.nanoOn && <span className="text-sinal">calibrando…</span>}
               </div>
             )}
           </div>
 
           {sim.running && firstRuntimeError && (
-            <div role="alert" className="absolute top-14 left-1/2 -translate-x-1/2 z-20 bg-rose-950/95 border border-rose-500 text-rose-100 text-xs font-bold px-3 py-2 rounded-xl shadow-xl flex items-center gap-2 max-w-[80%]">
-              <TriangleAlert className="w-4 h-4 text-rose-400 shrink-0" />
-              <span>{firstRuntimeError}{runtimeErrorCount > 1 ? ` (+${runtimeErrorCount - 1})` : ''} — veja a aba Diagnóstico</span>
+            <div role="alert" className="absolute top-3 left-1/2 -translate-x-1/2 z-20 bg-zebra text-white text-[14px] font-semibold pl-3 pr-4 py-2 rounded-lg shadow-[0_10px_24px_rgb(0_0_0/0.4)] flex items-center gap-2 max-w-[60%]">
+              <TriangleAlert className="w-5 h-5 shrink-0" />
+              <span>{firstRuntimeError}{runtimeErrorCount > 1 ? ` (+${runtimeErrorCount - 1})` : ''}. Veja a aba Diagnóstico.</span>
             </div>
           )}
 
@@ -801,18 +809,18 @@ export default function BenchView({ active }: { active: boolean }) {
           )}
 
           {toast && (
-            <div role="status" className={`absolute bottom-14 left-1/2 -translate-x-1/2 z-30 px-3 py-2 rounded-lg text-xs font-semibold shadow-xl border max-w-[80%] text-center ${toast.type === 'ok' ? 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200' : toast.type === 'warn' ? 'bg-amber-950/95 border-amber-500/60 text-amber-200' : 'bg-slate-900/95 border-slate-600 text-slate-200'}`}>
+            <div role="status" className={`absolute bottom-14 left-1/2 -translate-x-1/2 z-30 px-3.5 py-2 rounded-lg text-[14px] font-semibold shadow-[0_10px_24px_rgb(0_0_0/0.4)] max-w-[80%] text-center ${toast.type === 'ok' ? 'bg-go text-asfalto' : toast.type === 'warn' ? 'bg-sinal text-asfalto' : 'bg-chalk text-asfalto'}`}>
               {toast.text}
             </div>
           )}
 
-          <div className={`absolute bottom-3 left-3 z-10 text-[10px] text-slate-400 bg-slate-950/85 border border-slate-800 rounded-lg px-2.5 py-1.5 pointer-events-none ${tool === 'meter' ? 'max-w-[calc(100%-300px)]' : 'max-w-[90%]'}`}>
+          <div className={`absolute bottom-3 left-3 z-10 text-[12.5px] text-fog bg-poco/85 backdrop-blur ring-1 ring-line-soft rounded-md px-2.5 py-1.5 pointer-events-none ${tool === 'meter' ? 'max-w-[calc(100%-320px)]' : 'max-w-[90%]'}`}>
             {drawing ? (
-              <span className="text-cyan-300">Desenhando fio a partir de <b>{pinShort(drawing.from)}</b>: clique no vazio para dobrar · clique em outro pino para terminar · Esc ou botão direito cancela</span>
+              <span className="text-chalk">Fio saindo de <b className="text-cobre">{pinShort(drawing.from)}</b>. Clique no vazio para dobrar, em outro pino para terminar; Esc cancela.</span>
             ) : tool === 'meter' ? (
               'Multímetro: clique num pino para a ponta vermelha e em outro para a preta.'
             ) : (
-              'Clique num pino para puxar um fio · arraste as peças · arraste o fundo para mover · roda do mouse = zoom · Del exclui · Ctrl+Z desfaz'
+              'Clique num pino para puxar um fio. Arraste peças e o fundo; roda do mouse dá zoom; Del exclui; Ctrl+Z desfaz.'
             )}
           </div>
         </div>

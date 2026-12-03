@@ -110,7 +110,7 @@ export function coachAdvice(m: StatSummary | null, cfg: GainSet, ctx: CoachConte
     if (kp < 0.2) return { tone: 'bad', title: `Escapou${at} sem derrapar: falta Kp`, detail: 'A fita saiu da barra de sensores porque o robô não virou rápido o bastante. Aumente o Kp (correção mais forte) e o Kd junto, para não oscilar.', actions: [coachAct('kp', kp, kp + 0.02), coachAct('kd', kd, Math.max(kd, 15 * (kp + 0.02)))] };
     return { tone: 'bad', title: 'Escapou com ganhos altos', detail: 'Os ganhos já são altos; o limite agora é a velocidade.', actions: [coachAct('base', base, base - 15)] };
   }
-  if (!m) return { tone: 'idle', title: off ? 'Ajuste feito — vamos testar' : 'Coletando dados…', detail: 'Deixe o robô andar alguns segundos para eu medir o comportamento.', actions: [] };
+  if (!m) return { tone: 'idle', title: off ? 'Ajuste feito, vamos testar' : 'Coletando dados…', detail: 'Deixe o robô andar alguns segundos para eu medir o comportamento.', actions: [] };
 
   // 2) Sintomas da janela atual
   const oscV = oscValue(m);
@@ -131,16 +131,16 @@ export function coachAdvice(m: StatSummary | null, cfg: GainSet, ctx: CoachConte
   if (ki > 0.001) return { tone: 'warn', title: 'Ki alto', detail: 'Em seguidor de linha o Ki quase sempre fica em 0 (ou até 0,0003). Ki alto acumula erro e causa oscilações lentas.', actions: [coachAct('ki', ki, 0.0002)] };
 
   // 3) Sem sintomas agora, mas a saída ainda não foi "confirmada" com volta limpa
-  if (off) return { tone: 'warn', title: 'Ajuste feito — confirme com uma volta limpa', detail: `Depois da saída${at} você mudou os ganhos e agora o robô está estável. Complete uma volta inteira sem sair; se escapar de novo, eu indico o próximo ajuste.`, actions: [] };
+  if (off) return { tone: 'warn', title: 'Ajuste feito: confirme com uma volta limpa', detail: `Depois da saída${at} você mudou os ganhos e agora o robô está estável. Complete uma volta inteira sem sair; se escapar de novo, eu indico o próximo ajuste.`, actions: [] };
 
   // 4) Tudo limpo: ganhar velocidade respeitando o teto de aderência
   const ceil = ctx.skidCeil;
   if (ceil && base + 10 >= ceil - 5) {
     if (brake < 0.6) return { tone: 'good', title: 'No limite de aderência', detail: `Com velBase ${ceil} o robô derrapou. Para ganhar tempo sem derrapar, use o freio em curva: ele acelera nas retas e reduz quando o erro cresce.`, actions: [coachAct('brake', brake, brake + 0.2)] };
-    return { tone: 'good', title: 'Ajuste no limite — excelente!', detail: `Estável, sem zig-zag e logo abaixo do limite de aderência (velBase ${ceil}). Para baixar mais o tempo: outro motor, pneu com mais aderência ou braço do sensor maior.`, actions: [] };
+    return { tone: 'good', title: 'Ajuste no limite, excelente!', detail: `Estável, sem zig-zag e logo abaixo do limite de aderência (velBase ${ceil}). Para baixar mais o tempo: outro motor, pneu com mais aderência ou braço do sensor maior.`, actions: [] };
   }
   if (base >= 250) return { tone: 'good', title: 'No máximo!', detail: 'Ajuste estável na velocidade máxima. Para ir além, só com outro motor ou pista.', actions: [] };
-  return { tone: 'good', title: 'Ajuste bom — hora de acelerar', detail: 'Sem zig-zag, erro baixo nas curvas e PWM com folga. Aumente a velBase de 10 em 10. Se surgir zig-zag ou o robô escapar, eu aviso o que mexer.', actions: [coachAct('base', base, base + 10)] };
+  return { tone: 'good', title: 'Ajuste bom: hora de acelerar', detail: 'Sem zig-zag, erro baixo nas curvas e PWM com folga. Aumente a velBase de 10 em 10. Se surgir zig-zag ou o robô escapar, eu aviso o que mexer.', actions: [coachAct('base', base, base + 10)] };
 }
 
 /** Nota da volta (0–100): estabilidade, precisão e limpeza. */
@@ -156,7 +156,7 @@ export function lapScore(st: StatSummary | null | undefined): number | null {
   return Math.round(clamp(sc, 0, 100));
 }
 
-export const scoreClass = (sc: number | null): string => (sc == null ? 'text-slate-500' : sc >= 85 ? 'text-emerald-400' : sc >= 60 ? 'text-amber-300' : 'text-rose-400');
+export const scoreClass = (sc: number | null): string => (sc == null ? 'text-dim' : sc >= 85 ? 'text-go' : sc >= 60 ? 'text-sinal' : 'text-zebra');
 
 // ---------------------------------------------------------------------------
 // Assistente passo a passo (método prático: Kp → Kd → velocidade)

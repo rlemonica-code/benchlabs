@@ -13,6 +13,9 @@
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.0.0",
+    "@fontsource/jetbrains-mono": "^5.0.0",
+    "@fontsource/saira-condensed": "^5.0.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"

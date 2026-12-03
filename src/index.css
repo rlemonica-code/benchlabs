@@ -1,7 +1,32 @@
 @import "tailwindcss";
 
+/*
+ * Identidade visual "pit wall": asfalto grafite, números de cronometragem em
+ * Saira Condensed, texto em Barlow e cores que sempre significam algo:
+ *   verde = ok / largar      zebra (vermelho) = erro / fora da pista
+ *   âmbar = atenção          roxo = melhor volta / pista
+ *   cobre = fios e bancada   giz = ação principal neutra
+ */
 @theme {
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: 'Barlow', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Saira Condensed', 'Barlow Condensed', 'Arial Narrow', ui-sans-serif, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-asfalto: #1a2029;
+  --color-poco: #141920;
+  --color-box: #212833;
+  --color-raised: #2a323e;
+  --color-line: #364151;
+  --color-line-soft: #2a3341;
+  --color-chalk: #eef2f6;
+  --color-fog: #a6b1be;
+  --color-dim: #738090;
+
+  --color-zebra: #e5383b;
+  --color-go: #35d07f;
+  --color-cobre: #e5914c;
+  --color-roxo: #b47cff;
+  --color-sinal: #ffc23d;
 }
 
 :root {
@@ -10,17 +35,40 @@
 
 html,
 body {
-  background: #090d16;
+  background: var(--color-asfalto);
+}
+
+body {
+  font-feature-settings: 'tnum' 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Números de cronometragem: largura fixa para não "dançar" */
+.num {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }
 
 /* Foco visível para navegação por teclado (acessibilidade) */
 :focus-visible {
-  outline: 2px solid #34d399;
+  outline: 2px solid var(--color-sinal);
   outline-offset: 2px;
 }
 
 input[type='range'] {
   cursor: pointer;
+}
+
+/* Faixa de zebra (meio-fio da pista) */
+.zebra {
+  background-image: repeating-linear-gradient(90deg, var(--color-zebra) 0 18px, #f4f6f8 18px 36px);
+}
+
+/* Barras de rolagem discretas */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line) transparent;
 }
 
 /* Animações dos fios da bancada */
@@ -33,17 +81,18 @@ input[type='range'] {
 
 /* Respeita quem pediu menos movimento no sistema operacional */
 @media (prefers-reduced-motion: reduce) {
-  .bench-flow, .bench-blink, .bench-pulse, .animate-pulse {
+  .bench-flow, .bench-blink, .bench-pulse, .animate-pulse, .animate-spin {
     animation: none !important;
   }
+  * { transition-duration: 0s !important; }
 }
 
-/* Realce de sintaxe do leitor de código */
-.tok-comment { color: #64748b; font-style: italic; }
-.tok-string { color: #fbbf24; }
-.tok-number { color: #f472b6; }
-.tok-keyword { color: #c084fc; }
-.tok-type { color: #22d3ee; }
-.tok-preproc { color: #fb923c; }
-.tok-func { color: #34d399; }
-.tok-const { color: #f87171; }
+/* Realce de sintaxe do leitor de código (cores da IDE Arduino, em versão escura) */
+.tok-comment { color: #7d8a99; font-style: italic; }
+.tok-string { color: #e8c07a; }
+.tok-number { color: #f08ab8; }
+.tok-keyword { color: #c79bff; }
+.tok-type { color: #5ccfd6; }
+.tok-preproc { color: #e5914c; }
+.tok-func { color: #7fdba0; }
+.tok-const { color: #ff8577; }

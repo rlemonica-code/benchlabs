@@ -46,7 +46,7 @@ function Shell() {
   }, [view]);
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[#090d16] text-slate-200 font-sans flex flex-col selection:bg-emerald-500/30 selection:text-emerald-300">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-asfalto text-chalk font-sans flex flex-col selection:bg-sinal/30 selection:text-white">
       <Header view={view} />
       {visited.has('licoes') && (
         <KeepAlive active={view === 'licoes'}>

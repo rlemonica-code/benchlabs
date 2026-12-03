@@ -1,6 +1,8 @@
 // Painéis flutuantes sobre a área de montagem: multímetro, inspetores e tooltip.
-import { memo } from 'react';
-import { Spline, Trash2, X } from 'lucide-react';
+import { memo, type ReactNode } from 'react';
+import { Route, Spline, Trash2, X } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { cx } from '../../components/ui/cx';
 import { fmtV } from '../../lib/format';
 import { ALL_PINS, PART_DEFS, WIRE_COLORS, pinShort } from './engine/parts';
 import type { Frame, JumperKey, Jumpers, NetVoltage, Nets, PartId, Wire } from './engine/types';
@@ -45,25 +47,25 @@ export function meterReading(meter: MeterState, nets: Nets, frame: Pick<Frame, '
 
 export const Multimeter = memo(function Multimeter({ meter, reading, onMode, onRelease }: { meter: MeterState; reading: MeterReading; onMode: (m: 'V' | 'R') => void; onRelease: () => void }) {
   return (
-    <div className="absolute bottom-3 right-3 z-20 w-64 rounded-2xl p-3 shadow-2xl border-2 border-amber-700" style={{ background: 'linear-gradient(160deg, #fbbf24, #d97706)' }} aria-label="Multímetro">
+    <div className="absolute bottom-3 right-3 z-20 w-72 rounded-2xl p-3 shadow-[0_12px_32px_rgb(0_0_0/0.45)] ring-2 ring-[#8a5a10]" style={{ background: 'linear-gradient(170deg, #ffc23d, #e59a12)' }} aria-label="Multímetro">
       <div className="flex justify-between items-center">
-        <span className="text-[10px] font-black text-amber-950 tracking-wider">MULTÍMETRO DIGITAL</span>
-        <div className="flex bg-amber-950/25 rounded-md p-0.5" role="radiogroup" aria-label="Escala">
-          {([['V', 'V ⎓'], ['R', 'Ω 🔊']] as const).map(([k, l]) => (
-            <button key={k} role="radio" aria-checked={meter.mode === k} onClick={() => onMode(k)} className={`px-2 py-0.5 rounded text-[10px] font-black ${meter.mode === k ? 'bg-amber-950 text-amber-300' : 'text-amber-950'}`}>{l}</button>
+        <span className="font-display text-[15px] font-extrabold text-[#3b2604] -skew-x-6">MULTÍMETRO</span>
+        <div className="flex bg-[#3b2604]/20 rounded-md p-0.5" role="radiogroup" aria-label="Escala">
+          {([['V', 'V ⎓'], ['R', 'Ω bipe']] as const).map(([k, l]) => (
+            <button key={k} role="radio" aria-checked={meter.mode === k} onClick={() => onMode(k)} className={cx('h-6 px-2 rounded text-[12px] font-bold', meter.mode === k ? 'bg-[#3b2604] text-sinal' : 'text-[#3b2604]')}>{l}</button>
           ))}
         </div>
       </div>
-      <output className="block mt-2 bg-[#a3b899] rounded-lg px-3 py-2 font-mono text-right text-2xl font-bold text-slate-900 shadow-inner border border-amber-900/40 tracking-wider" aria-live="polite">{reading.text}</output>
-      <div className="text-[10px] text-amber-950 mt-1.5 leading-snug min-h-[26px]">{reading.sub}</div>
-      {reading.warn && <div className="text-[10px] text-red-900 font-bold leading-snug">{reading.warn}</div>}
-      <div className="mt-1.5 grid grid-cols-2 gap-1 text-[10px] font-mono">
-        <div className="bg-red-600 text-white rounded px-1.5 py-0.5 truncate">+ {meter.red ? pinShort(meter.red) : '—'}</div>
-        <div className="bg-slate-900 text-white rounded px-1.5 py-0.5 truncate">COM {meter.black ? pinShort(meter.black) : '—'}</div>
+      <output className="block mt-2 bg-[#a9bc9c] rounded-lg px-3 py-2 font-mono text-right text-[28px] leading-none font-bold text-[#1d2a1a] shadow-[inset_0_2px_6px_rgb(0_0_0/0.35)] tracking-wider" aria-live="polite">{reading.text}</output>
+      <div className="text-[12px] text-[#3b2604] mt-2 leading-snug min-h-[32px]">{reading.sub}</div>
+      {reading.warn && <div className="text-[12px] text-[#8b1010] font-bold leading-snug">{reading.warn}</div>}
+      <div className="mt-2 grid grid-cols-2 gap-1 text-[12px] font-mono">
+        <div className="bg-zebra text-white rounded px-1.5 py-0.5 truncate">+ {meter.red ? pinShort(meter.red) : '—'}</div>
+        <div className="bg-[#1d1d1d] text-white rounded px-1.5 py-0.5 truncate">COM {meter.black ? pinShort(meter.black) : '—'}</div>
       </div>
-      <div className="flex items-center justify-between mt-1.5">
-        <span className="text-[10px] text-amber-950">Próximo clique: <b>{meter.next === 'red' ? 'ponta VERMELHA' : 'ponta PRETA'}</b></span>
-        <button onClick={onRelease} className="text-[10px] px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-200">Soltar</button>
+      <div className="flex items-center justify-between mt-2">
+        <span className="text-[12px] text-[#3b2604]">Próximo clique: <b>{meter.next === 'red' ? 'ponta vermelha' : 'ponta preta'}</b></span>
+        <button onClick={onRelease} className="text-[12px] h-6 px-2 rounded bg-[#3b2604] text-sinal font-semibold">Soltar</button>
       </div>
     </div>
   );
@@ -72,28 +74,37 @@ export const Multimeter = memo(function Multimeter({ meter, reading, onMode, onR
 // ---------------------------------------------------------------------------
 // Inspetores
 // ---------------------------------------------------------------------------
+const CARD = 'absolute top-3 right-3 z-20 w-72 rounded-xl bg-box/95 backdrop-blur ring-1 ring-line p-3.5 shadow-[0_12px_32px_rgb(0_0_0/0.4)] space-y-3';
+
+function CardHead({ title, icon, onClose }: { title: string; icon?: ReactNode; onClose: () => void }) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-display text-[17px] font-bold text-chalk flex items-center gap-2">{icon}{title}</h3>
+      <Button size="icon" variant="ghost" onClick={onClose} aria-label="Fechar" icon={<X className="w-4 h-4" />} />
+    </div>
+  );
+}
+
 export const WireInspector = memo(function WireInspector({ wire, onClose, onColor, onRoute, onStraighten, onDelete }: {
   wire: Wire; onClose: () => void; onColor: (c: string) => void; onRoute: () => void; onStraighten: () => void; onDelete: () => void;
 }) {
   return (
-    <div className="absolute top-3 right-3 z-20 w-64 bg-slate-950/95 border border-slate-700 rounded-xl p-3 shadow-2xl text-xs space-y-2" role="dialog" aria-label="Fio selecionado">
-      <div className="flex items-center justify-between">
-        <span className="font-bold text-slate-100 flex items-center gap-1.5"><Spline className="w-3.5 h-3.5 text-emerald-400" /> Fio selecionado</span>
-        <button onClick={onClose} aria-label="Fechar" className="text-slate-500 hover:text-slate-200"><X className="w-3.5 h-3.5" /></button>
-      </div>
-      <div className="font-mono text-[11px] text-slate-300">{pinShort(wire.a)} ↔ {pinShort(wire.b)}</div>
-      <div className="grid grid-cols-6 gap-1.5">
+    <div className={CARD} role="dialog" aria-label="Fio selecionado">
+      <CardHead title="Fio selecionado" icon={<Spline className="w-4 h-4 text-cobre" />} onClose={onClose} />
+      <p className="font-mono text-[13px] text-chalk">{pinShort(wire.a)} <span className="text-dim">↔</span> {pinShort(wire.b)}</p>
+      <div className="grid grid-cols-6 gap-2">
         {WIRE_COLORS.map((c) => (
-          <button key={c.c} title={c.n} aria-label={`Cor ${c.n}`} aria-pressed={wire.color === c.c} onClick={() => onColor(c.c)} className="w-6 h-6 rounded-full border-2"
-            style={{ background: c.c, borderColor: wire.color === c.c ? '#ffffff' : '#334155' }} />
+          <button key={c.c} title={c.n} aria-label={`Cor ${c.n}`} aria-pressed={wire.color === c.c} onClick={() => onColor(c.c)}
+            className={cx('h-6 rounded-full ring-2 transition-transform', wire.color === c.c ? 'ring-chalk scale-110' : 'ring-black/30 hover:scale-105')}
+            style={{ background: c.c }} />
         ))}
       </div>
       <div className="grid grid-cols-3 gap-1.5">
-        <button onClick={onRoute} title="Desenha o fio em ângulos retos" className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px]">Rota em L</button>
-        <button onClick={onStraighten} disabled={!wire.pts.length} className="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 disabled:opacity-30 text-[10px]">Tirar dobras</button>
-        <button onClick={onDelete} className="px-1.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center gap-1"><Trash2 className="w-3 h-3" /> Excluir</button>
+        <Button size="xs" variant="outline" onClick={onRoute} title="Desenha o fio em ângulos retos" icon={<Route className="w-3.5 h-3.5" />}>Em L</Button>
+        <Button size="xs" variant="outline" onClick={onStraighten} disabled={!wire.pts.length}>Sem dobras</Button>
+        <Button size="xs" variant="stop" onClick={onDelete} icon={<Trash2 className="w-3.5 h-3.5" />}>Excluir</Button>
       </div>
-      <p className="text-[10px] text-slate-500 leading-snug">Duplo clique no fio cria uma dobra. Arraste as dobras; duplo clique numa dobra apaga.</p>
+      <p className="text-[12px] text-dim leading-snug">Duplo clique no fio cria uma dobra. Arraste as dobras; duplo clique numa dobra apaga.</p>
     </div>
   );
 });
@@ -105,35 +116,33 @@ export function PartInspector({ part, onClose, batOn, usb, onBat, onUsb, jumpers
 }) {
   const def = PART_DEFS[part];
   return (
-    <div className="absolute top-3 right-3 z-20 w-64 bg-slate-950/95 border border-slate-700 rounded-xl p-3 shadow-2xl text-xs space-y-2" role="dialog" aria-label={def.name}>
-      <div className="flex items-center justify-between">
-        <span className="font-bold text-slate-100">{def.name}</span>
-        <button onClick={onClose} aria-label="Fechar" className="text-slate-500 hover:text-slate-200"><X className="w-3.5 h-3.5" /></button>
-      </div>
-      <p className="text-[11px] text-slate-400 leading-relaxed">{def.desc}</p>
+    <div className={CARD} role="dialog" aria-label={def.name}>
+      <CardHead title={def.name} onClose={onClose} />
+      <p className="text-[13px] text-fog leading-relaxed">{def.desc}</p>
       {part === 'bat' && (
-        <button onClick={onBat} aria-pressed={batOn} className={`w-full py-1.5 rounded font-bold text-[11px] ${batOn ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>Chave: {batOn ? 'LIGADA' : 'DESLIGADA'}</button>
+        <Button block variant={batOn ? 'go' : 'outline'} onClick={onBat} aria-pressed={batOn}>Chave {batOn ? 'ligada' : 'desligada'}</Button>
       )}
       {part === 'nano' && (
-        <button onClick={onUsb} aria-pressed={usb} className={`w-full py-1.5 rounded font-bold text-[11px] ${usb ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`}>Cabo USB: {usb ? 'CONECTADO' : 'DESCONECTADO'}</button>
+        <Button block variant={usb ? 'primary' : 'outline'} onClick={onUsb} aria-pressed={usb}>Cabo USB {usb ? 'conectado' : 'desconectado'}</Button>
       )}
       {part === 'l298' && (
         <div className="grid grid-cols-3 gap-1.5">
           {(['EN5V', 'ENA', 'ENB'] as const).map((k) => (
-            <button key={k} onClick={() => onJumper(k)} aria-pressed={jumpers[k]} className={`py-1.5 rounded text-[10px] font-bold border ${jumpers[k] ? 'bg-amber-500/20 border-amber-500/60 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-500'}`}>
-              {k === 'EN5V' ? '5V-EN' : k}<br />{jumpers[k] ? 'colocado' : 'retirado'}
+            <button key={k} onClick={() => onJumper(k)} aria-pressed={jumpers[k]}
+              className={cx('py-1.5 rounded-md text-[12px] font-semibold ring-1 leading-tight', jumpers[k] ? 'bg-sinal/15 ring-sinal/60 text-sinal' : 'bg-poco ring-line text-dim')}>
+              <span className="block font-mono">{k === 'EN5V' ? '5V-EN' : k}</span>{jumpers[k] ? 'colocado' : 'retirado'}
             </button>
           ))}
         </div>
       )}
       {part === 'qre' && (
-        <div className="space-y-1">
-          <label htmlFor="insp-tape" className="flex justify-between text-[10px] font-mono text-slate-400"><span>Posição da fita</span><span className="text-cyan-400">{robotPos}</span></label>
-          <input id="insp-tape" type="range" min={0} max={7000} step={50} value={robotPos} onChange={(e) => setRobotPos(Number(e.target.value))} className="w-full accent-cyan-400" />
+        <div>
+          <label htmlFor="insp-tape" className="flex justify-between text-[13px] text-fog"><span>Posição da fita</span><span className="num text-[16px] font-bold text-chalk">{robotPos}</span></label>
+          <input id="insp-tape" type="range" min={0} max={7000} step={50} value={robotPos} onChange={(e) => setRobotPos(Number(e.target.value))} className="w-full accent-chalk" />
         </div>
       )}
-      {motor && <div className="font-mono text-[11px] text-slate-300">Tensão: {fmtV(motor.v)} · {motor.rpm} RPM</div>}
-      <button onClick={onResetLayout} className="w-full py-1 rounded bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 text-[10px]">Reorganizar todas as peças</button>
+      {motor && <p className="text-[13px] text-fog">Tensão <b className="num text-[16px] text-chalk">{fmtV(motor.v)}</b>, <b className="num text-[16px] text-chalk">{motor.rpm}</b> RPM</p>}
+      <Button block size="xs" variant="ghost" onClick={onResetLayout}>Reorganizar todas as peças</Button>
     </div>
   );
 }
@@ -144,17 +153,17 @@ export function PinTooltip({ pinId, nets, screen, box, running, voltage }: {
   const p = ALL_PINS[pinId];
   const own = pinShort(pinId);
   const mates = Array.from(new Set((nets.members[nets.netOf[pinId]] ?? []).filter((x) => x !== pinId).map(pinShort))).filter((n) => n !== own);
-  const left = screen.x + 260 > box.w ? Math.max(4, screen.x - 254) : screen.x + 14;
-  const top = screen.y + 150 > box.h ? Math.max(4, screen.y - 140) : screen.y + 14;
+  const left = screen.x + 270 > box.w ? Math.max(4, screen.x - 264) : screen.x + 14;
+  const top = screen.y + 160 > box.h ? Math.max(4, screen.y - 150) : screen.y + 14;
   return (
-    <div className="absolute z-30 pointer-events-none w-[240px] bg-slate-950/95 border border-cyan-500/40 rounded-lg p-2.5 shadow-2xl text-[11px] space-y-1" style={{ left, top }} role="tooltip">
-      <div className="font-bold text-cyan-300">{p.partName} · <span className="font-mono">{p.label}</span></div>
-      <div className="text-slate-300 leading-snug">{p.desc}</div>
-      <div className="text-slate-400"><span className="text-slate-500">Ligado a:</span> {mates.length ? mates.slice(0, 6).join(', ') : 'nada (livre)'}</div>
-      <div className="font-mono text-[10px]">
-        {!running ? <span className="text-slate-500">Inicie a simulação para ver a tensão.</span>
-          : voltage ? (voltage.pwm != null ? <span className="text-amber-300">PWM {Math.round(voltage.pwm * 100)}% · média {fmtV(voltage.v)}</span> : <span className="text-emerald-300">Tensão: {fmtV(voltage.v)}</span>)
-            : <span className="text-slate-500">Sem tensão (ponto flutuante)</span>}
+    <div className="absolute z-30 pointer-events-none w-[250px] rounded-lg bg-poco/95 ring-1 ring-line p-3 shadow-[0_10px_28px_rgb(0_0_0/0.5)] text-[13px] space-y-1.5" style={{ left, top }} role="tooltip">
+      <div className="font-semibold text-chalk">{p.partName} <span className="font-mono text-cobre">{p.label}</span></div>
+      <div className="text-fog leading-snug">{p.desc}</div>
+      <div className="text-fog"><span className="text-dim">Ligado a</span> {mates.length ? mates.slice(0, 6).join(', ') : 'nada (livre)'}</div>
+      <div className="text-[12px]">
+        {!running ? <span className="text-dim">Inicie a simulação para ver a tensão.</span>
+          : voltage ? (voltage.pwm != null ? <span className="text-sinal">PWM {Math.round(voltage.pwm * 100)}%, média <b className="num text-[15px]">{fmtV(voltage.v)}</b></span> : <span className="text-go">Tensão <b className="num text-[15px]">{fmtV(voltage.v)}</b></span>)
+            : <span className="text-dim">Sem tensão (ponto flutuante)</span>}
       </div>
     </div>
   );
