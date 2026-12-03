@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: #090d16;
+}
+
+/* Foco visível para navegação por teclado (acessibilidade) */
+:focus-visible {
+  outline: 2px solid #34d399;
+  outline-offset: 2px;
+}
+
+input[type='range'] {
+  cursor: pointer;
+}
+
+/* Animações dos fios da bancada */
+.bench-flow { animation: benchFlow 0.9s linear infinite; }
+@keyframes benchFlow { to { stroke-dashoffset: -20; } }
+.bench-blink { animation: benchBlink 0.7s steps(1) infinite; }
+@keyframes benchBlink { 50% { opacity: 0.12; } }
+.bench-pulse { animation: benchPulse 1s ease-in-out infinite; }
+@keyframes benchPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+/* Respeita quem pediu menos movimento no sistema operacional */
+@media (prefers-reduced-motion: reduce) {
+  .bench-flow, .bench-blink, .bench-pulse, .animate-pulse {
+    animation: none !important;
+  }
+}
+
+/* Realce de sintaxe do leitor de código */
+.tok-comment { color: #64748b; font-style: italic; }
+.tok-string { color: #fbbf24; }
+.tok-number { color: #f472b6; }
+.tok-keyword { color: #c084fc; }
+.tok-type { color: #22d3ee; }
+.tok-preproc { color: #fb923c; }
+.tok-func { color: #34d399; }
+.tok-const { color: #f87171; }
