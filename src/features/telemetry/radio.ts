@@ -13,6 +13,10 @@ export interface RadioMessage {
 
 type Listener = (m: RadioMessage | null) => void;
 
+/** Síntese de voz do navegador, se existir (alguns navegadores e WebViews não têm). */
+const synth = (): SpeechSynthesis | null =>
+  typeof window === 'undefined' ? null : (window as Window & { speechSynthesis?: SpeechSynthesis }).speechSynthesis ?? null;
+
 export class TeamRadio {
   enabled = false;
   /** 2 = erros, voltas e eventos; 1 = só erros. */
@@ -25,13 +29,14 @@ export class TeamRadio {
   private hideTimer = 0;
 
   constructor(private readonly show: Listener) {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    const sy = synth();
+    if (sy) {
       const pick = () => {
-        const vs = window.speechSynthesis.getVoices();
+        const vs = sy.getVoices();
         this.voice = vs.find((v) => /pt-BR/i.test(v.lang)) ?? vs.find((v) => /^pt/i.test(v.lang)) ?? null;
       };
       pick();
-      window.speechSynthesis.addEventListener?.('voiceschanged', pick);
+      sy.addEventListener?.('voiceschanged', pick);
     }
   }
 
@@ -45,7 +50,7 @@ export class TeamRadio {
     this.recent.set(key, now);
     if (msg.tone === 'crit') {
       this.queue = [msg, ...this.queue.filter((m) => m.tone === 'crit')];
-      if (this.speaking && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      if (this.speaking) synth()?.cancel();
     } else {
       if (this.queue.length > 3) this.queue.splice(1, this.queue.length - 3);
       this.queue.push(msg);
@@ -56,7 +61,7 @@ export class TeamRadio {
   stop(): void {
     this.queue = [];
     this.speaking = false;
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    synth()?.cancel();
     this.show(null);
   }
 
@@ -101,7 +106,8 @@ export class TeamRadio {
       this.hideTimer = window.setTimeout(() => this.show(null), prefersReducedMotion() ? 2500 : 1800);
       window.setTimeout(() => this.next(), 300);
     };
-    if (!('speechSynthesis' in window)) {
+    const sy = synth();
+    if (!sy) {
       window.setTimeout(done, 2500);
       return;
     }
@@ -112,9 +118,9 @@ export class TeamRadio {
       u.rate = m.tone === 'crit' ? 1.15 : 1.05;
       u.onend = done;
       u.onerror = done;
-      window.speechSynthesis.speak(u);
+      sy.speak(u);
       window.setTimeout(() => {
-        if (this.speaking) window.speechSynthesis.cancel();
+        if (this.speaking) sy.cancel();
         done();
       }, 9000);
     }, 200);
