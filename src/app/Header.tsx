@@ -1,16 +1,17 @@
 import { memo, useRef, type ChangeEvent } from 'react';
-import { BookOpen, Cable, Flag, ImagePlus, X } from 'lucide-react';
+import { Activity, BookOpen, Cable, Flag, ImagePlus, X } from 'lucide-react';
 import { LABS } from '../data/labs';
 import { VIEWS, type ViewId } from '../hooks/useHashRoute';
 import { checklistDone, useProgress } from '../state/labState';
 import { Kerb, Progress } from '../components/ui/Panel';
 import { cx } from '../components/ui/cx';
 
-const ICON: Record<ViewId, typeof BookOpen> = { licoes: BookOpen, bancada: Cable, pista: Flag };
+const ICON: Record<ViewId, typeof BookOpen> = { licoes: BookOpen, bancada: Cable, pista: Flag, telemetria: Activity };
 const ACTIVE: Record<ViewId, string> = {
   licoes: 'bg-chalk text-asfalto',
   bancada: 'bg-cobre text-asfalto',
   pista: 'bg-roxo text-asfalto',
+  telemetria: 'bg-go text-asfalto',
 };
 const TOTAL_ITEMS = LABS.reduce((n, l) => n + l.checklist.length, 0);
 
@@ -65,7 +66,7 @@ function TeamPlate({ logo, onPick, onRemove }: { logo: string | null; onPick: ()
 }
 
 export const Header = memo(function Header({ view }: { view: ViewId }) {
-  const { logo, setLogo, checklist, bench } = useProgress();
+  const { logo, setLogo, checklist, bench, tele } = useProgress();
   const inputRef = useRef<HTMLInputElement>(null);
   const done = LABS.reduce((n, l) => n + checklistDone(checklist, l.id), 0);
 
@@ -100,7 +101,7 @@ export const Header = memo(function Header({ view }: { view: ViewId }) {
           </div>
         </div>
 
-        <nav aria-label="Telas" className="flex items-center gap-1 rounded-xl bg-asfalto p-1 ring-1 ring-line-soft">
+        <nav aria-label="Telas" className="flex items-center gap-1 rounded-xl bg-asfalto p-1 ring-1 ring-line-soft max-w-full overflow-x-auto">
           {VIEWS.map((v) => {
             const Icon = ICON[v.id];
             const on = view === v.id;
@@ -110,7 +111,7 @@ export const Header = memo(function Header({ view }: { view: ViewId }) {
                 href={`#${v.id}`}
                 aria-current={on ? 'page' : undefined}
                 className={cx(
-                  'h-9 px-3.5 rounded-lg inline-flex items-center gap-2 font-display text-[15px] font-bold transition-colors',
+                  'h-9 px-3 sm:px-3.5 rounded-lg inline-flex shrink-0 items-center gap-2 font-display text-[15px] font-bold transition-colors',
                   on ? ACTIVE[v.id] : 'text-fog hover:text-chalk hover:bg-raised',
                 )}
               >
@@ -120,6 +121,11 @@ export const Header = memo(function Header({ view }: { view: ViewId }) {
                 {v.id === 'bancada' && bench.errors > 0 && (
                   <span className="num min-w-5 h-5 px-1 rounded-full bg-zebra text-white text-[12px] grid place-items-center" aria-label={`${bench.errors} erros na montagem`}>
                     {bench.errors}
+                  </span>
+                )}
+                {v.id === 'telemetria' && tele.connected && tele.faults > 0 && (
+                  <span className="num min-w-5 h-5 px-1 rounded-full bg-zebra text-white text-[12px] grid place-items-center" aria-label={`${tele.faults} falhas ativas no carro`}>
+                    {tele.faults}
                   </span>
                 )}
               </a>

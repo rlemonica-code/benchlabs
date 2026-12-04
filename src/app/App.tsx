@@ -9,11 +9,13 @@ import LessonsView from '../features/lessons/LessonsView';
 import { Header } from './Header';
 import { TEAM_LOGO_URL } from './config';
 
-// Bancada e Pista são carregadas sob demanda (o primeiro acesso fica mais leve).
+// Bancada, Pista e Telemetria são carregadas sob demanda (o primeiro acesso fica mais leve).
 const loadBench = () => import('../features/bench/BenchView');
 const loadTrack = () => import('../features/track/TrackView');
+const loadTelemetry = () => import('../features/telemetry/TelemetryView');
 const BenchView = lazy(loadBench);
 const TrackView = lazy(loadTrack);
+const TelemetryView = lazy(loadTelemetry);
 
 /** Mantém a tela montada depois da primeira visita (não perde fiação nem corrida ao trocar de aba). */
 function KeepAlive({ active, children }: { active: boolean; children: ReactNode }) {
@@ -34,6 +36,7 @@ function Shell() {
     const preload = () => {
       void loadBench();
       void loadTrack();
+      void loadTelemetry();
     };
     const w = window as Window & { requestIdleCallback?: (cb: () => void) => number };
     if (w.requestIdleCallback) w.requestIdleCallback(preload);
@@ -41,7 +44,7 @@ function Shell() {
   }, []);
 
   useEffect(() => {
-    const titles: Record<ViewId, string> = { licoes: 'Lições', bancada: 'Bancada de Circuitos', pista: 'Pista F1 & PID' };
+    const titles: Record<ViewId, string> = { licoes: 'Lições', bancada: 'Bancada de Circuitos', pista: 'Pista F1 & PID', telemetria: 'Telemetria' };
     document.title = `${titles[view]} · CURUMIM RACING BENCH LABS`;
   }, [view]);
 
@@ -69,6 +72,15 @@ function Shell() {
           <ErrorBoundary name="Pista F1 & PID">
             <Suspense fallback={<ViewLoading label="a pista" />}>
               <TrackView active={view === 'pista'} />
+            </Suspense>
+          </ErrorBoundary>
+        </KeepAlive>
+      )}
+      {visited.has('telemetria') && (
+        <KeepAlive active={view === 'telemetria'}>
+          <ErrorBoundary name="Telemetria">
+            <Suspense fallback={<ViewLoading label="a telemetria" />}>
+              <TelemetryView active={view === 'telemetria'} />
             </Suspense>
           </ErrorBoundary>
         </KeepAlive>
