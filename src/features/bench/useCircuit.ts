@@ -4,7 +4,7 @@
 // - checkpoint: grava no histórico o estado de ANTES do arraste, ao soltar
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
 import { readStorage, writeStorage } from '../../lib/browser';
-import { ALL_PINS, DEFAULT_JUMPERS, INITIAL_POS, PART_ORDER } from './engine/parts';
+import { ALL_PINS, DEFAULT_JUMPERS, INITIAL_POS, PART_ORDER, isBoardId } from './engine/parts';
 import type { Circuit, Point, Wire } from './engine/types';
 
 const HISTORY_LIMIT = 80;
@@ -53,7 +53,7 @@ export function historyReducer(s: HistoryState, a: Action): HistoryState {
 const isPoint = (p: unknown): p is Point =>
   !!p && typeof p === 'object' && Number.isFinite((p as Point).x) && Number.isFinite((p as Point).y);
 
-export const emptyCircuit = (): Circuit => ({ wires: [], jumpers: { ...DEFAULT_JUMPERS }, pos: { ...INITIAL_POS } });
+export const emptyCircuit = (): Circuit => ({ wires: [], jumpers: { ...DEFAULT_JUMPERS }, pos: { ...INITIAL_POS }, board: 'nano' });
 
 /** Lê e valida a montagem salva (descarta fios para pinos que não existem mais). */
 export function sanitizeCircuit(raw: unknown): Circuit {
@@ -80,7 +80,7 @@ export function sanitizeCircuit(raw: unknown): Circuit {
   const pos = { ...INITIAL_POS };
   const sp = (s.pos && typeof s.pos === 'object' ? s.pos : {}) as Record<string, unknown>;
   for (const id of PART_ORDER) if (isPoint(sp[id])) pos[id] = { x: (sp[id] as Point).x, y: (sp[id] as Point).y };
-  return { wires, jumpers, pos };
+  return { wires, jumpers, pos, board: isBoardId(s.board) ? s.board : 'nano' };
 }
 
 export function useCircuit() {

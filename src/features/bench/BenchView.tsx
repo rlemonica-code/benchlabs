@@ -11,10 +11,10 @@ import { useFlash } from '../../hooks/useFlash';
 import { useGains, useLab, useProgress } from '../../state/labState';
 import { useSerial } from '../../state/serial';
 import { buildNets, evalTasks, lintCircuit, sensorPhysics, solvePower } from './engine/circuit';
-import { ALL_PINS, BOOT_MSGS, CAL_TIME, INITIAL_POS, LAB_TASK_GROUPS, PART_DEFS, PART_ORDER, pinShort } from './engine/parts';
+import { ALL_PINS, BOARDS, BOOT_MSGS, CAL_TIME, INITIAL_POS, PART_DEFS, PART_ORDER, labTaskGroups, partDef, pinShort } from './engine/parts';
 import { simulateFrame } from './engine/simulate';
 import { autoRouteWires, autoWireColor, insertWaypoint, pinWorld, roundedPolyline, shadeColor } from './engine/wires';
-import type { Circuit, JumperKey, PartId, Point, Wire } from './engine/types';
+import type { BoardId, Circuit, JumperKey, PartId, Point, Wire } from './engine/types';
 import { BatteryGraphic, DamageMark, L298Graphic, MotorGraphic, NanoGraphic, QreGraphic, RailGraphic } from './PartGraphics';
 import { PinLayer, WireLayer, type FlowMap } from './CanvasLayers';
 import { BenchSidePanel, type PanelTab } from './BenchSidePanel';
@@ -79,12 +79,13 @@ export default function BenchView({ active }: { active: boolean }) {
 
   // ---------------- Análise elétrica ----------------
   const nets = useMemo(() => buildNets(circ.wires, circ.jumpers), [circ.wires, circ.jumpers]);
-  const issues = useMemo(() => lintCircuit(nets, circ.jumpers, activeLab), [nets, circ.jumpers, activeLab]);
-  const power = useMemo(() => solvePower(nets, { batOn, usb, jumpers: circ.jumpers }), [nets, batOn, usb, circ.jumpers]);
-  const taskGroups = useMemo(() => evalTasks(nets, circ.jumpers, activeLab), [nets, circ.jumpers, activeLab]);
+  const board = circ.board;
+  const issues = useMemo(() => lintCircuit(nets, circ.jumpers, activeLab, board), [nets, circ.jumpers, activeLab, board]);
+  const power = useMemo(() => solvePower(nets, { batOn, usb, jumpers: circ.jumpers, board }), [nets, batOn, usb, circ.jumpers, board]);
+  const taskGroups = useMemo(() => evalTasks(nets, circ.jumpers, activeLab, board), [nets, circ.jumpers, activeLab, board]);
   const phys = useMemo(() => sensorPhysics(robotPos), [robotPos]);
   const ft = simRef.current.booted ? sim.t - simRef.current.bootT : 0;
-  const frame = sim.running ? simulateFrame({ nets, power, lab: activeLab, ft, robotPos, gains }) : null;
+  const frame = sim.running ? simulateFrame({ nets, power, lab: activeLab, ft, robotPos, gains, board }) : null;
   simRef.current.spL = frame ? frame.motors.motorL.rpm : 0;
   simRef.current.spR = frame ? frame.motors.motorR.rpm : 0;
 
@@ -319,6 +320,11 @@ export default function BenchView({ active }: { active: boolean }) {
     setSelWire(null);
   });
   const recolorWire = useEvent((id: string, color: string) => mapWire(id, (w) => ({ ...w, color })));
+  const changeBoard = useEvent((b: BoardId) => {
+    if (b === board) return;
+    commit((c) => ({ ...c, board: b }));
+    showToast({ text: `Placa trocada para ${BOARDS[b].name}. As ligações de alimentação mudam: veja as tarefas.`, type: 'info' });
+  });
   const toggleJumper = useEvent((k: JumperKey) => {
     const name = k === 'EN5V' ? '5V-EN' : k;
     showToast({ text: `Jumper ${name} ${circ.jumpers[k] ? 'retirado' : 'colocado'}.`, type: 'info' });
@@ -333,7 +339,7 @@ export default function BenchView({ active }: { active: boolean }) {
   });
   const autoWire = useEvent(() => {
     const pairs: { a: string; b: string }[] = [];
-    for (const [, list] of LAB_TASK_GROUPS[activeLab] ?? []) {
+    for (const [, list] of labTaskGroups(activeLab, board)) {
       for (const t of list) {
         if (t.jumper) continue;
         const [a, b] = t.any ? t.any[0] : [t.a!, t.b!];
@@ -535,7 +541,7 @@ export default function BenchView({ active }: { active: boolean }) {
   });
 
   // ---------------- Renderização ----------------
-  const reading = meterReading(meter, nets, frame, sim.running);
+  const reading = meterReading(meter, nets, frame, sim.running, board);
   const selWireObj = selWire ? circ.wires.find((w) => w.id === selWire) ?? null : null;
   const txOn = sim.running && sim.t - simRef.current.txAt < 0.09;
   const partTop = PART_TOP(usb);
@@ -556,10 +562,10 @@ export default function BenchView({ active }: { active: boolean }) {
   const sidePanelSensors = sim.running && frame && panelTab === 'serial' ? frame.sensors : null;
 
   const renderPart = (id: PartId) => {
-    const def = PART_DEFS[id];
+    const def = partDef(id, board);
     switch (id) {
       case 'nano':
-        return <NanoGraphic def={def} pwr={!!frame?.leds.nanoPwr} l={!!frame?.leds.nanoL} tx={txOn} usb={usb} onUsb={toggleUsb} />;
+        return <NanoGraphic def={def} esp={board === 'esp32'} pwr={!!frame?.leds.nanoPwr} l={!!frame?.leds.nanoL} tx={txOn} usb={usb} onUsb={toggleUsb} />;
       case 'l298':
         return <L298Graphic def={def} jumpers={circ.jumpers} onJumper={toggleJumper} pwr={!!frame?.leds.l298Pwr} />;
       case 'qre':
@@ -577,6 +583,8 @@ export default function BenchView({ active }: { active: boolean }) {
   return (
     <div className="flex-1 flex flex-col lg:flex-row min-h-0">
       <BenchSidePanel
+        board={board}
+        onBoard={changeBoard}
         activeLab={activeLab}
         onChangeLab={setActiveLab}
         tab={panelTab}
@@ -665,7 +673,7 @@ export default function BenchView({ active }: { active: boolean }) {
               <rect x={-3000} y={-3000} width={7000} height={7000} fill="url(#benchMajor)" />
 
               {PART_ORDER.map((id) => {
-                const def = PART_DEFS[id];
+                const def = partDef(id, board);
                 const p = circ.pos[id];
                 return (
                   <g key={id} transform={`translate(${p.x} ${p.y})`} onPointerDown={(e) => onPartPointerDown(e, id)} style={{ cursor: tool === 'meter' ? 'default' : 'move' }}>
@@ -759,6 +767,7 @@ export default function BenchView({ active }: { active: boolean }) {
 
           {selWireObj && (
             <WireInspector
+              board={board}
               wire={selWireObj}
               onClose={() => setSelWire(null)}
               onColor={(c) => recolorWire(selWireObj.id, c)}
@@ -771,6 +780,7 @@ export default function BenchView({ active }: { active: boolean }) {
           {selPart && !selWireObj && (
             <PartInspector
               part={selPart}
+              board={board}
               onClose={() => setSelPart(null)}
               batOn={batOn}
               usb={usb}
@@ -790,6 +800,7 @@ export default function BenchView({ active }: { active: boolean }) {
             return (
               <PinTooltip
                 pinId={hoverPin}
+                board={board}
                 nets={nets}
                 screen={{ x: P.x * view.k + view.x, y: P.y * view.k + view.y }}
                 box={{ w: wrapRef.current?.clientWidth ?? 900, h: wrapRef.current?.clientHeight ?? 600 }}
@@ -816,7 +827,7 @@ export default function BenchView({ active }: { active: boolean }) {
 
           <div className={`absolute bottom-3 left-3 z-10 text-[12.5px] text-fog bg-poco/85 backdrop-blur ring-1 ring-line-soft rounded-md px-2.5 py-1.5 pointer-events-none ${tool === 'meter' ? 'max-w-[calc(100%-320px)]' : 'max-w-[90%]'}`}>
             {drawing ? (
-              <span className="text-chalk">Fio saindo de <b className="text-cobre">{pinShort(drawing.from)}</b>. Clique no vazio para dobrar, em outro pino para terminar; Esc cancela.</span>
+              <span className="text-chalk">Fio saindo de <b className="text-cobre">{pinShort(drawing.from, board)}</b>. Clique no vazio para dobrar, em outro pino para terminar; Esc cancela.</span>
             ) : tool === 'meter' ? (
               'Multímetro: clique num pino para a ponta vermelha e em outro para a preta.'
             ) : (

@@ -1,6 +1,6 @@
 // Catálogo de peças da bancada (estilo Tinkercad): cada pino tem posição local,
 // direção de saída do fio e um "papel" elétrico usado pelo simulador.
-import type { Jumpers, PartDef, PartId, PartPositions, PinDef, PinInfo, PinRole, Task } from './types';
+import type { BoardId, Jumpers, PartDef, PartId, PartPositions, PinDef, PinInfo, PinRole, Task } from './types';
 
 export const PIN_PITCH = 12;
 export const PWM_PINS = ['D3', 'D5', 'D6', 'D9', 'D10', 'D11'];
@@ -8,8 +8,9 @@ export const PWM_PINS = ['D3', 'D5', 'D6', 'D9', 'D10', 'D11'];
 /** Tensão máxima suportada por papel de pino (acima disso a peça queima). */
 export const ROLE_MAXV: Partial<Record<PinRole, number>> = {
   io: 5.5, ain: 5.5, rst: 5.5, aref: 5.5, pwr5: 5.6, pwr33: 3.6, vin: 20, vin12: 35, vcc: 5.6, lin: 5.5, sout: 5.5,
+  boot: 3.6, vbus: 5.6,
 };
-export const PWR_ROLES: PinRole[] = ['bat+', 'pwr5', 'pwr33', 'vin', 'vin12', 'vcc'];
+export const PWR_ROLES: PinRole[] = ['bat+', 'pwr5', 'pwr33', 'vin', 'vin12', 'vcc', 'vbus'];
 export const GND_ROLES: PinRole[] = ['gnd', 'bat-'];
 
 type PinTuple = readonly [key: string, label: string, role: PinRole];
@@ -181,7 +182,7 @@ const TASKS_MOTORS: Task[] = [
   { id: 'w3', a: 'l298.OUT3', b: 'motorR.P', label: 'OUT3 → Motor Direito (M+)' },
   { id: 'w4', a: 'l298.OUT4', b: 'motorR.N', label: 'OUT4 → Motor Direito (M−)' },
 ];
-type Group = [title: string, tasks: Task[]];
+export type Group = [title: string, tasks: Task[]];
 const G_POWER: Group = ['Alimentação & GND comum', TASKS_POWER];
 const G_QRE: Group = ['Alimentação do sensor', TASKS_QRE_PWR];
 const G_SENS: Group = ['Canais S1..S8 do QRE-8D', TASKS_SENSORS];
@@ -216,15 +217,86 @@ export const BOOT_MSGS: Record<number, [text: string, type: 'rx' | 'sys'][]> = {
 };
 
 // ---------------------------------------------------------------------------
+// Placas: Nano clássico (5 V) × Nano ESP32 (3,3 V). Mesmo formato e mesmas
+// posições de pino; mudam a tensão lógica, o pino 5V (vira VBUS), REF/RST
+// (viram B0/B1) e A6/A7 (no ESP32 também são digitais).
+// ---------------------------------------------------------------------------
+export const BOARDS: Record<BoardId, { name: string; short: string; logic: string; desc: string }> = {
+  nano: {
+    name: 'Arduino Nano (ATmega328P)', short: 'Nano', logic: '5 V',
+    desc: 'Microcontrolador dos Labs 00–04 (lógica de 5 V). Clique no conector USB para ligar/desligar o cabo. Os pinos ficam exatamente na ordem da placa real.',
+  },
+  esp32: {
+    name: 'Arduino Nano ESP32 (ESP32-S3)', short: 'Nano ESP32', logic: '3,3 V',
+    desc: 'A placa do carro de telemetria: Wi-Fi e Bluetooth, lógica de 3,3 V (os pinos NÃO toleram 5 V). Alimente pelo VIN (6–21 V); o VBUS só tem 5 V quando o cabo USB está ligado.',
+  },
+};
+export const isBoardId = (v: unknown): v is BoardId => v === 'nano' || v === 'esp32';
+
+const ESP32_IO_DESC = 'E/S digital de 3,3 V (não tolera 5 V). No ESP32, qualquer pino faz PWM.';
+const ESP32_PINS: Record<string, Partial<Pick<PinDef, 'label' | 'role' | 'desc'>>> = {
+  AREF: { label: 'B0', role: 'boot', desc: 'B0 (BOOT0): pino de modo de inicialização do ESP32. Deixe livre ou use só como saída.' },
+  RST2: { label: 'B1', role: 'boot', desc: 'B1 (BOOT1): ligado ao GND no reset, o ESP32 entra em modo de gravação e não roda o programa. Deixe livre.' },
+  V5: { label: 'VBUS', role: 'vbus', desc: 'VBUS: os 5 V da USB, só quando o cabo está ligado. NÃO é entrada de alimentação: não ligue o 5V da L298N aqui.' },
+  V33: { desc: 'Saída de 3,3 V do regulador do Nano ESP32: é aqui que o QRE-8D é alimentado.' },
+  VIN: { desc: 'Entrada de 6–21 V: no carro, a bateria (+) vai aqui.' },
+  A6: { role: 'io', desc: `Entrada analógica / ${ESP32_IO_DESC}` },
+  A7: { role: 'io', desc: `Entrada analógica / ${ESP32_IO_DESC}` },
+};
+
+/** Informação de um pino conforme a placa escolhida na bancada. */
+export function pinOf(id: string, board: BoardId = 'nano'): PinInfo {
+  const p = ALL_PINS[id];
+  if (board !== 'esp32' || !p || p.part !== 'nano') return p;
+  const o = ESP32_PINS[p.key];
+  const role = o?.role ?? p.role;
+  const label = o?.label ?? p.label.replace('~', '');
+  const desc = o?.desc ?? (role === 'io' ? (p.key.startsWith('A') ? `Entrada analógica / ${ESP32_IO_DESC}` : ESP32_IO_DESC) : p.desc);
+  return { ...p, label, role, desc, partName: BOARDS[board].name };
+}
+
+const DEF_CACHE = new Map<string, PartDef>();
+/** Definição da peça conforme a placa (só o Nano muda). */
+export function partDef(id: PartId, board: BoardId = 'nano'): PartDef {
+  if (id !== 'nano' || board !== 'esp32') return PART_DEFS[id];
+  const k = `${id}:${board}`;
+  let d = DEF_CACHE.get(k);
+  if (!d) {
+    const base = PART_DEFS.nano;
+    d = { ...base, name: BOARDS[board].name, short: BOARDS[board].short, desc: BOARDS[board].desc, pins: base.pins.map((p) => ({ ...p, ...pinOf(`nano.${p.key}`, board), x: p.x, y: p.y })) };
+    DEF_CACHE.set(k, d);
+  }
+  return d;
+}
+
+/** Tensão máxima que o pino aguenta (no ESP32, os pinos de sinal param em 3,6 V). */
+export function maxVOf(id: string, board: BoardId = 'nano'): number | undefined {
+  const p = pinOf(id, board);
+  if (board === 'esp32' && p.part === 'nano' && (['io', 'ain', 'rst', 'aref', 'boot'] as PinRole[]).includes(p.role)) return 3.6;
+  return ROLE_MAXV[p.role];
+}
+
+/** Tarefas do Lab conforme a placa: no ESP32 o Nano vai no VIN e o QRE-8D no 3V3. */
+export function labTaskGroups(lab: number, board: BoardId = 'nano'): Group[] {
+  const groups = LAB_TASK_GROUPS[lab] ?? [];
+  if (board !== 'esp32') return groups;
+  return groups.map(([title, list]): Group => [title, list.map((t) => {
+    if (t.id === 'p4') return { id: 'p4', a: 'bat.POS', b: 'nano.VIN', label: 'Alimentar o Nano ESP32: BAT+ → VIN (6–21 V)' };
+    if (t.id === 'q1') return { id: 'q1', a: 'nano.V33', b: 'qre.VCC', label: '3V3 → VCC do QRE-8D (lógica de 3,3 V)' };
+    return t;
+  })]);
+}
+
+// ---------------------------------------------------------------------------
 // Utilitários de pinos
 // ---------------------------------------------------------------------------
-export const roleOf = (id: string): PinRole => ALL_PINS[id].role;
-export const isGnd = (id: string): boolean => GND_ROLES.includes(roleOf(id));
-export const isPwr = (id: string): boolean => PWR_ROLES.includes(roleOf(id));
-export const pinShort = (id: string): string => {
-  const p = ALL_PINS[id];
+export const roleOf = (id: string, board: BoardId = 'nano'): PinRole => pinOf(id, board).role;
+export const isGnd = (id: string, board: BoardId = 'nano'): boolean => GND_ROLES.includes(roleOf(id, board));
+export const isPwr = (id: string, board: BoardId = 'nano'): boolean => PWR_ROLES.includes(roleOf(id, board));
+export const pinShort = (id: string, board: BoardId = 'nano'): string => {
+  const p = pinOf(id, board);
   if (!p) return id;
   if (p.part === 'rail') return `Barramento ${p.label}`;
-  return `${PART_DEFS[p.part].short} ${p.label}`;
+  return `${partDef(p.part, board).short} ${p.label}`;
 };
-export const pinNames = (ids: string[]): string => Array.from(new Set(ids.map(pinShort))).join(', ');
+export const pinNames = (ids: string[], board: BoardId = 'nano'): string => Array.from(new Set(ids.map((id) => pinShort(id, board)))).join(', ');

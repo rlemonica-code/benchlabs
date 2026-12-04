@@ -229,6 +229,13 @@ export default function TelemetryView({ active }: { active: boolean }) {
             <Button variant="cobre" size="xs" onClick={() => { window.location.hash = 'bancada'; }}>Abrir a Bancada</Button>
           </span>
         )}
+        {!connected && transportInfo.available() && prefs.source !== 'sim' && ui.status !== 'connecting' && (
+          <span className="text-[12px] text-dim">
+            {prefs.source === 'usb' ? 'Ligue o carro no cabo USB e escolha a porta dele.' : 'Ligue o carro e escolha “CurumimRacing” na lista.'}
+          </span>
+        )}
+        {ui.status === 'connecting' && ui.detail && <span className="text-[12px] text-sinal">{ui.detail}</span>}
+        {ui.status === 'error' && ui.detail && <span role="alert" className="text-[12px] text-zebra">{ui.detail}</span>}
         {connected && isSim && (
           <span className="text-[12px] text-dim">{useBench ? 'fiação da Bancada' : 'fiação perfeita'}</span>
         )}
@@ -428,7 +435,10 @@ export default function TelemetryView({ active }: { active: boolean }) {
                     )}
                   </>
                 ) : (
-                  <p className="text-[14px] text-fog">Carro real: o check de box descobre a fiação medindo o próprio carro.</p>
+                  <div className="space-y-2 text-[14px] text-fog">
+                    <p>Carro real: o check de box descobre a fiação medindo o próprio carro, com a mesma pinagem da Bancada (Lab 04).</p>
+                    <p className="text-[13px]">No <span className="text-chalk">Nano ESP32</span> (3,3 V) o QRE-8D vai no <span className="font-mono text-chalk">3V3</span> e o Nano é alimentado por <span className="font-mono text-chalk">BAT+ → VIN</span>, não pelo 5V da L298N.</p>
+                  </div>
                 )}
                 <p className="mt-4 text-[12px] font-bold text-dim">CORREÇÕES SALVAS NO CARRO</p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5 text-[12px] font-semibold">

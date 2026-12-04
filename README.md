@@ -8,9 +8,9 @@ Bancada virtual da equipe **Curumim Racing** para aprender a montar e ajustar o 
 | Tela | O que faz |
 | --- | --- |
 | **Lições & Código** (`#licoes`) | 5 Labs com checklist salvo no navegador, tabela de ligações, leitor de código com realce de sintaxe, explicação por linha, tour guiado, glossário com busca e download do `.ino`. |
-| **Bancada de Circuitos** (`#bancada`) | Editor de fios estilo Tinkercad com simulador elétrico em tempo real: curto-circuito, sobretensão, falta de GND comum, peças queimadas, multímetro (V e continuidade), Monitor Serial e o firmware de cada Lab rodando no Nano virtual. A montagem pode ser exportada/importada em `.json`. |
+| **Bancada de Circuitos** (`#bancada`) | Editor de fios estilo Tinkercad com simulador elétrico em tempo real: curto-circuito, sobretensão, falta de GND comum, peças queimadas, multímetro (V e continuidade), Monitor Serial e o firmware de cada Lab rodando no Nano virtual. Escolha a placa: **Nano clássico (5 V)** ou **Nano ESP32 (3,3 V, a do carro de telemetria)**; no ESP32 a bateria vai no VIN, o QRE-8D no 3V3, e ligar 5 V no VBUS ou nos pinos é apontado como erro. A montagem pode ser exportada/importada em `.json`. |
 | **Pista F1 & PID** (`#pista`) | Pistas de F1 em miniatura (Interlagos, Monza, Mônaco, Suzuka e Oval). Física com inércia, atraso de atuação, ruído e limite de aderência: o robô **derrapa e sai da pista**. O **Instrutor de PID** lê a telemetria e diz quando mexer no Kp, no Kd e na velBase, com assistente passo a passo. |
-| **Telemetria** (`#telemetria`) | Muro dos boxes do carro: cronometragem, mapa, gráficos, falhas ao vivo, rádio da equipe com voz e **check de box** que aponta o fio solto pelo nome do pino. Funciona com um **carro virtual** que usa a física da Pista e a **fiação montada na Bancada** (um fio esquecido lá vira um fio solto aqui). |
+| **Telemetria** (`#telemetria`) | Muro dos boxes do carro: cronometragem, mapa, gráficos, falhas ao vivo, rádio da equipe com voz e **check de box** que aponta o fio solto pelo nome do pino. Funciona com um **carro virtual** que usa a física da Pista e a **fiação montada na Bancada** (um fio esquecido lá vira um fio solto aqui). Conecta no **carro real** por **USB** ou **Bluetooth** (Chrome/Edge). |
 
 Os links `#licoes`, `#bancada`, `#pista` e `#telemetria` abrem direto a tela (bom para mandar aos alunos).
 
@@ -59,7 +59,7 @@ src/
     lessons/      Tela de lições + realce de sintaxe C++
     bench/        Bancada: engine/ (peças, redes, energia, firmware, fios) + interface
     track/        Pista: engine/ (pistas, física, instrutor) + canvas + interface
-    telemetry/    Telemetria: engine/ (protocolo, fiação vinda da Bancada, carro virtual) + transportes + interface
+    telemetry/    Telemetria: engine/ (protocolo, fiação vinda da Bancada, carro virtual) + transportes (simulador, USB, Bluetooth) + interface
 ```
 
 A lógica dos simuladores (`features/*/engine`) é TypeScript puro, sem React — por isso é coberta por testes
