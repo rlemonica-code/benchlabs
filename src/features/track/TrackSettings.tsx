@@ -71,7 +71,7 @@ export const TrackSettings = memo(function TrackSettings(p: Props) {
           })}
         </div>
         <p className="mt-2 text-[12px] text-dim leading-snug">
-          {p.T.def.name}{p.T.scale ? `, escala 1:${p.T.scale}` : ''}, sentido {p.T.def.dir}, fita de 19 mm. Traçado inspirado no circuito real e adaptado ao raio mínimo de um seguidor de linha.
+          {p.T.def.name}{p.T.scale ? `, escala 1:${p.T.scale}` : ''}, sentido {p.T.def.dir}, fita de 19 mm. Traçado tirado das coordenadas do circuito real; só as curvas mais fechadas foram abertas para o raio mínimo de um seguidor de linha.
         </p>
       </Panel>
 
