@@ -39,10 +39,11 @@ export function trackMini(T: Track): string {
   return m;
 }
 
-export function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, th: number, sensors: number[] | null, sensorD: number, ghost = false): void {
+export function drawRobot(ctx: CanvasRenderingContext2D, x: number, y: number, th: number, sensors: number[] | null, sensorD: number, ghost = false, scale = 1): void {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(th); // x local = frente, y local = lado direito
+  if (scale !== 1) ctx.scale(scale, scale); // na visão geral o carrinho é desenhado maior para dar para ver
   ctx.globalAlpha = ghost ? 0.35 : 1;
   ctx.fillStyle = ghost ? '#e2e8f0' : '#334155'; // braço do sensor
   ctx.fillRect(0.04, -0.006, sensorD - 0.04, 0.012);
@@ -88,7 +89,32 @@ export interface Camera {
   cy: number;
   zoom: number;
   init: boolean;
+  /** Zoom do usuário na visão geral (1 = pista inteira). */
+  uz: number;
+  /** Deslocamento do usuário na visão geral (px). */
+  panX: number;
+  panY: number;
+  /** Última transformação usada (para o zoom na posição do mouse). */
+  last?: { cx: number; cy: number };
 }
+
+/** Caixa do traçado (sem as margens vazias da pista). */
+const bboxCache = new WeakMap<Track, { x0: number; y0: number; x1: number; y1: number }>();
+function trackBox(T: Track) {
+  let b = bboxCache.get(T);
+  if (!b) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of T.pts) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    const pad = 0.14;
+    b = { x0: x0 - pad, y0: y0 - pad, x1: x1 + pad, y1: y1 + pad };
+    bboxCache.set(T, b);
+  }
+  return b;
+}
+
+/** Transformação mundo → tela: x' = a·x + c·y + e, y' = b·x + d·y + f. */
+interface View { a: number; b: number; c: number; d: number; e: number; f: number; s: number }
+const toScreen = (v: View, x: number, y: number) => ({ x: v.a * x + v.c * y + v.e, y: v.b * x + v.d * y + v.f });
 
 export interface SceneOptions {
   cam: 'overview' | 'follow';
@@ -101,57 +127,43 @@ interface Rect { x: number; y: number; w: number; h: number }
 const overlaps = (a: Rect, b: Rect, pad = 0) =>
   a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
 
-/** Painéis por cima do canvas (placar, sensores, avisos), em coordenadas do canvas. */
-function overlayRects(wrap: HTMLElement): Rect[] {
-  const base = wrap.getBoundingClientRect();
-  const out: Rect[] = [];
-  wrap.querySelectorAll<HTMLElement>('[data-overlay]').forEach((el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) out.push({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
-  });
-  return out;
-}
-
 /**
- * Visão geral: escolhe a maior área livre dos painéis (à direita do placar,
- * abaixo dele ou a tela toda acima dos sensores) e encaixa a pista nela.
+ * Câmera. Na visão geral a pista ocupa o máximo da tela: corta as margens
+ * vazias e, se a pista for "em pé" numa tela larga (ou o contrário), gira 90°.
+ * O aluno ainda pode dar zoom (roda/pinça) e arrastar.
  */
-function fitOverview(T: Track, cw: number, ch: number, obs: Rect[]): { k: number; ox: number; oy: number } {
-  const M = 12;
-  const left = Math.max(0, ...obs.filter((o) => o.y < ch / 2 && o.x < cw / 3).map((o) => o.x + o.w));
-  const top = Math.max(0, ...obs.filter((o) => o.y < ch / 2 && o.x < cw / 3).map((o) => o.y + o.h));
-  const bottom = Math.max(0, ...obs.filter((o) => o.y > ch / 2).map((o) => ch - o.y));
-  const areas: Rect[] = [
-    { x: left, y: 0, w: cw - left, h: ch - bottom },
-    { x: 0, y: top, w: cw, h: ch - top - bottom },
-    { x: 0, y: 0, w: cw, h: ch - bottom },
-  ];
-  let best = { k: 0, ox: 0, oy: 0, e: 0 };
-  areas.forEach((a, i) => {
-    if (a.w < 60 || a.h < 60) return;
-    const k = Math.min((a.w - 2 * M) / T.W, (a.h - 2 * M) / T.H);
-    const ox = a.x + (a.w - T.W * k) / 2, oy = a.y + (a.h - T.H * k) / 2;
-    // a tela toda (área 3) só vence se a pista não ficar embaixo do placar
-    // ou se ficar bem maior (tela estreita de celular)
-    const covered = i === 2 && obs.some((o) => o.y < ch / 2 && overlaps(o, { x: ox, y: oy, w: T.W * k, h: T.H * k }));
-    const eff = covered ? k / 1.5 : k;
-    if (eff > best.e) best = { k, ox, oy, e: eff };
-  });
-  if (best.k <= 0) {
-    const k = Math.min((cw - 2 * M) / T.W, (ch - 2 * M) / T.H);
-    best = { k, ox: (cw - T.W * k) / 2, oy: (ch - T.H * k) / 2, e: k };
+function computeView(T: Track, S: RunState, ui: SceneOptions, cr: Camera, cw: number, ch: number): View {
+  const bb = trackBox(T);
+  const bw = bb.x1 - bb.x0, bh = bb.y1 - bb.y0, M = 10;
+  const kStraight = Math.min((cw - 2 * M) / bw, (ch - 2 * M) / bh);
+  const kTurned = Math.min((cw - 2 * M) / bh, (ch - 2 * M) / bw);
+  const turned = kTurned > kStraight * 1.08;
+  const k0 = turned ? kTurned : kStraight;
+  const cos = turned ? 0 : 1, sin = turned ? -1 : 0; // −90°: o "norte" vai para a esquerda
+  let s: number, wx: number, wy: number, sx: number, sy: number;
+  if (ui.cam === 'follow') {
+    const tx = S.x + Math.cos(S.th) * 0.12, ty = S.y + Math.sin(S.th) * 0.12;
+    if (!cr.init) { cr.cx = tx; cr.cy = ty; cr.init = true; }
+    cr.cx += (tx - cr.cx) * 0.12;
+    cr.cy += (ty - cr.cy) * 0.12;
+    s = cr.zoom; wx = cr.cx; wy = cr.cy; sx = cw / 2; sy = ch / 2;
+  } else {
+    cr.init = false;
+    s = k0 * cr.uz; wx = (bb.x0 + bb.x1) / 2; wy = (bb.y0 + bb.y1) / 2; sx = cw / 2 + cr.panX; sy = ch / 2 + cr.panY;
   }
-  return best;
+  cr.last = { cx: cw / 2, cy: ch / 2 };
+  const a = s * cos, b = s * sin, c = -s * sin, d = s * cos;
+  return { a, b, c, d, e: sx - (a * wx + c * wy), f: sy - (b * wx + d * wy), s };
 }
 
 /**
  * Posiciona os nomes das curvas fora do traçado, sem se sobrepor entre si nem
  * aos painéis. Nome que não cabe em lugar nenhum fica de fora (menos poluição).
  */
-function placeLabels(ctx: CanvasRenderingContext2D, T: Track, k: number, ox: number, oy: number, cw: number, ch: number, obs: Rect[], items: { i: number; text: string; main?: boolean }[]) {
+function placeLabels(ctx: CanvasRenderingContext2D, T: Track, v: View, mat: Rect, cw: number, ch: number, items: { i: number; text: string; main?: boolean }[]) {
   const step = Math.max(1, Math.floor(T.n / 400));
   const sp: { x: number; y: number }[] = [];
-  for (let i = 0; i < T.n; i += step) sp.push({ x: T.pts[i].x * k + ox, y: T.pts[i].y * k + oy });
+  for (let i = 0; i < T.n; i += step) sp.push(toScreen(v, T.pts[i].x, T.pts[i].y));
   const clearOf = (r: Rect) => {
     const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
     let m = Infinity;
@@ -163,8 +175,8 @@ function placeLabels(ctx: CanvasRenderingContext2D, T: Track, k: number, ox: num
   };
   const placed: { r: Rect; text: string; main?: boolean }[] = [];
   for (const it of items) {
-    const p = T.pts[it.i % T.n], q = T.pts[(it.i + 3) % T.n];
-    const sx = p.x * k + ox, sy = p.y * k + oy;
+    const p = toScreen(v, T.pts[it.i % T.n].x, T.pts[it.i % T.n].y), q = toScreen(v, T.pts[(it.i + 3) % T.n].x, T.pts[(it.i + 3) % T.n].y);
+    const sx = p.x, sy = p.y;
     const tx = q.x - p.x, ty = q.y - p.y, tl = Math.hypot(tx, ty) || 1;
     const nx = -ty / tl, ny = tx / tl;
     const w = ctx.measureText(it.text).width + 6, h = 15;
@@ -175,8 +187,8 @@ function placeLabels(ctx: CanvasRenderingContext2D, T: Track, k: number, ox: num
         const cy = sy + ny * side * (d + w / 2 * Math.abs(nx) + h / 2 * Math.abs(ny));
         const r = { x: cx - w / 2, y: cy - h / 2, w, h };
         // dentro da lona (e da tela)
-        if (r.x < Math.max(2, ox + 3) || r.y < Math.max(2, oy + 3) || r.x + r.w > Math.min(cw - 2, ox + T.W * k - 3) || r.y + r.h > Math.min(ch - 2, oy + T.H * k - 3)) continue;
-        if (obs.some((o) => overlaps(o, r, 4)) || placed.some((pl) => overlaps(pl.r, r, 3))) continue;
+        if (r.x < Math.max(2, mat.x + 3) || r.y < Math.max(2, mat.y + 3) || r.x + r.w > Math.min(cw - 2, mat.x + mat.w - 3) || r.y + r.h > Math.min(ch - 2, mat.y + mat.h - 3)) continue;
+        if (placed.some((pl) => overlaps(pl.r, r, 3))) continue;
         const c = clearOf(r);
         if (c < 7) continue;
         const score = Math.min(c, 14) - d * 0.3;
@@ -208,39 +220,23 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const paths = trackPaths(T);
-  const obs = overlayRects(wrap);
-  // câmera
-  let k: number, ox: number, oy: number;
-  if (ui.cam === 'follow') {
-    const tx = S.x + Math.cos(S.th) * 0.12, ty = S.y + Math.sin(S.th) * 0.12;
-    if (!cr.init) {
-      cr.cx = tx;
-      cr.cy = ty;
-      cr.init = true;
-    }
-    cr.cx += (tx - cr.cx) * 0.12;
-    cr.cy += (ty - cr.cy) * 0.12;
-    k = cr.zoom;
-    ox = cw / 2 - cr.cx * k;
-    oy = ch / 2 - cr.cy * k;
-  } else {
-    cr.init = false;
-    ({ k, ox, oy } = fitOverview(T, cw, ch, obs));
-  }
+  const v = computeView(T, S, ui, cr, cw, ch);
+  const k = v.s;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#141920';
   ctx.fillRect(0, 0, cw, ch);
-  ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+  ctx.setTransform(dpr * v.a, dpr * v.b, dpr * v.c, dpr * v.d, dpr * v.e, dpr * v.f);
   const px = 1 / k; // 1 pixel de tela em metros
+  const bb = trackBox(T);
   // gramado com faixas de corte
   ctx.save();
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') ctx.roundRect(0, 0, T.W, T.H, 10 * px);
-  else ctx.rect(0, 0, T.W, T.H);
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(bb.x0, bb.y0, bb.x1 - bb.x0, bb.y1 - bb.y0, 10 * px);
+  else ctx.rect(bb.x0, bb.y0, bb.x1 - bb.x0, bb.y1 - bb.y0);
   ctx.clip();
-  for (let x = 0, j = 0; x < T.W; x += 0.5, j++) {
+  for (let x = bb.x0, j = 0; x < bb.x1; x += 0.5, j++) {
     ctx.fillStyle = j % 2 ? '#24582f' : '#1f4f2b';
-    ctx.fillRect(x, 0, Math.min(0.5, T.W - x), T.H);
+    ctx.fillRect(x, bb.y0, Math.min(0.5, bb.x1 - x), bb.y1 - bb.y0);
   }
   ctx.restore();
   ctx.lineJoin = 'round';
@@ -313,6 +309,8 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
       ctx.stroke(pp);
     });
   }
+  // carrinho com no mínimo ~30 px de comprimento na tela
+  const robotScale = Math.max(1, 30 / (0.17 * k));
   // fantasma da melhor volta
   if (ui.showGhost && S.ghost && S.ghost.length > 2 && S.status !== 'off') {
     const lt = S.t - S.lapStartT;
@@ -323,15 +321,15 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
       else hi = mid;
     }
     const g = S.ghost[lo];
-    if (g) drawRobot(ctx, g.x, g.y, g.th, null, cfg.sensorD, true);
+    if (g) drawRobot(ctx, g.x, g.y, g.th, null, cfg.sensorD, true, robotScale);
   }
   // robô
-  drawRobot(ctx, S.x, S.y, S.th, S.sensors, cfg.sensorD, false);
+  drawRobot(ctx, S.x, S.y, S.th, S.sensors, cfg.sensorD, false, robotScale);
   if (S.status === 'off' && S.offAt) {
     ctx.strokeStyle = '#ef4444';
     ctx.lineWidth = Math.max(0.006, 3 / k);
     ctx.beginPath();
-    ctx.arc(S.offAt.x, S.offAt.y, 0.12, 0, Math.PI * 2);
+    ctx.arc(S.offAt.x, S.offAt.y, Math.max(0.12, 22 * px), 0, Math.PI * 2);
     ctx.stroke();
   }
   // nomes das curvas (coordenadas de tela)
@@ -340,10 +338,13 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const items = [{ i: 0, text: 'LARGADA', main: true }, ...(ui.showLabels ? T.labels.map((l) => ({ i: l.i, text: l.text })) : [])];
-  const key = `${ui.showLabels}|${k.toFixed(3)}|${ox.toFixed(1)}|${oy.toFixed(1)}|${cw}x${ch}|${obs.map((o) => `${o.x | 0},${o.y | 0},${o.w | 0},${o.h | 0}`).join(';')}`;
+  const c0 = toScreen(v, bb.x0, bb.y0), c1 = toScreen(v, bb.x1, bb.y1);
+  const mat = { x: Math.min(c0.x, c1.x), y: Math.min(c0.y, c1.y), w: Math.abs(c1.x - c0.x), h: Math.abs(c1.y - c0.y) };
+  const key = `${ui.cam}|${ui.showLabels}|${[v.a, v.b, v.e, v.f].map((n) => n.toFixed(1)).join(',')}|${cw}x${ch}`;
   let lay = labelCache.get(T);
-  if (!lay || lay.key !== key) {
-    lay = { key, placed: placeLabels(ctx, T, k, ox, oy, cw, ch, obs, items) };
+  if (ui.cam === 'follow') lay = { key, placed: [] }; // seguindo o robô a tela muda a cada quadro: sem nomes
+  else if (!lay || lay.key !== key) {
+    lay = { key, placed: placeLabels(ctx, T, v, mat, cw, ch, items) };
     labelCache.set(T, lay);
   }
   for (const l of lay.placed) {

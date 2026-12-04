@@ -2,7 +2,7 @@
 // (fora do React), canvas desenhado direto, e o React só recebe o placar
 // 10× por segundo e os eventos (volta, saída de pista, janela de telemetria).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, RotateCcw } from 'lucide-react';
+import { Maximize, Minimize, Pause, Play, RotateCcw, Scan, ZoomIn, ZoomOut } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Segmented';
 import { copyText } from '../../lib/browser';
@@ -78,7 +78,9 @@ export default function TrackView({ active }: { active: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
-  const camRef = useRef<Camera>({ cx: 0, cy: 0, zoom: 560, init: false });
+  const camRef = useRef<Camera>({ cx: 0, cy: 0, zoom: 560, init: false, uz: 1, panX: 0, panY: 0 });
+  const sectionRef = useRef<HTMLElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const cfg: TrackConfig = { ...gains, motor, sensorD, onOff, ...opts };
   const cfgRef = useLatest(cfg);
   const uiRef = useRef({ running, simSpeed, cam, showTrail, showGhost, showLabels });
@@ -234,18 +236,97 @@ export default function TrackView({ active }: { active: boolean }) {
     return () => cancelAnimationFrame(raf);
   }, [active, T, cfgRef, handleEvents]);
 
-  // Zoom da câmera que segue o robô
+  // Zoom e arraste no mapa: roda do mouse, pinça (2 dedos) e arrastar.
+  // Na visão geral muda o zoom do aluno; seguindo o robô muda a aproximação.
+  const zoomAt = useCallback((f: number, px?: number, py?: number) => {
+    const cr = camRef.current;
+    if (uiRef.current.cam === 'follow') {
+      cr.zoom = clamp(cr.zoom * f, 150, 2000);
+      return;
+    }
+    const uz = clamp(cr.uz * f, 1, 8);
+    const g = uz / cr.uz;
+    const c = cr.last ?? { cx: 0, cy: 0 };
+    const x = px ?? c.cx, y = py ?? c.cy;
+    cr.panX = x - c.cx - g * (x - c.cx - cr.panX);
+    cr.panY = y - c.cy - g * (y - c.cy - cr.panY);
+    cr.uz = uz;
+    if (uz === 1) { cr.panX = 0; cr.panY = 0; }
+  }, []);
+  const fitView = useCallback(() => {
+    const cr = camRef.current;
+    cr.uz = 1; cr.panX = 0; cr.panY = 0;
+  }, []);
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return undefined;
+    const rel = (e: { clientX: number; clientY: number }) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
     const onWheel = (e: WheelEvent) => {
-      if (uiRef.current.cam !== 'follow') return;
       e.preventDefault();
-      camRef.current.zoom = clamp(camRef.current.zoom * Math.exp(-e.deltaY * 0.0015), 150, 2000);
+      const p = rel(e);
+      zoomAt(Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+    };
+    const pts = new Map<number, { x: number; y: number }>();
+    let pinch = 0;
+    const onDown = (e: PointerEvent) => {
+      el.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, rel(e));
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        pinch = Math.hypot(a.x - b.x, a.y - b.y);
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      const prev = pts.get(e.pointerId);
+      if (!prev) return;
+      const p = rel(e);
+      pts.set(e.pointerId, p);
+      const cr = camRef.current;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinch > 0) zoomAt(d / pinch, (a.x + b.x) / 2, (a.y + b.y) / 2);
+        pinch = d;
+      } else if (uiRef.current.cam === 'overview' && cr.uz > 1) {
+        cr.panX += p.x - prev.x;
+        cr.panY += p.y - prev.y;
+      }
+    };
+    const onUp = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      if (pts.size < 2) pinch = 0;
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerup', onUp);
+    el.addEventListener('pointercancel', onUp);
+    el.addEventListener('dblclick', fitView);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', onUp);
+      el.removeEventListener('pointercancel', onUp);
+      el.removeEventListener('dblclick', fitView);
+    };
+  }, [zoomAt, fitView]);
+  // Tela cheia (Fullscreen API) só da área da pista
+  useEffect(() => {
+    const on = () => setFullscreen(document.fullscreenElement === sectionRef.current);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
   }, []);
+  const toggleFullscreen = useEvent(() => {
+    const el = sectionRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else if (el.requestFullscreen) void el.requestFullscreen().catch(() => undefined);
+  });
+  useEffect(() => { fitView(); }, [T, fitView]);
 
   const toggleRun = useEvent(() => {
     const S = simRef.current!;
@@ -322,7 +403,7 @@ export default function TrackView({ active }: { active: boolean }) {
         onOnOff={onOnOff}
       />
 
-      <section className="order-1 lg:order-2 flex-1 flex flex-col min-h-0 min-w-0" aria-label="Pista">
+      <section ref={sectionRef} className="order-1 lg:order-2 flex-1 flex flex-col min-h-0 min-w-0 bg-asfalto" aria-label="Pista">
         <div className="flex items-center gap-2 flex-wrap px-3 py-2 border-b border-line-soft bg-box" role="toolbar" aria-label="Controles da corrida">
           <Button size="md" variant={running ? 'warn' : 'go'} onClick={toggleRun} title="Atalho: barra de espaço" icon={running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}>
             {running ? 'Pausar' : hud.t > 0 && !hud.finished ? 'Continuar' : 'Largar'}
@@ -340,6 +421,12 @@ export default function TrackView({ active }: { active: boolean }) {
             onChange={setCam}
             options={[{ value: 'overview', label: 'Visão geral' }, { value: 'follow', label: 'Seguir robô' }]}
           />
+          <div className="flex items-center gap-1" role="group" aria-label="Zoom do mapa">
+            <Button size="icon" variant="outline" onClick={() => zoomAt(1 / 1.3)} title="Afastar (ou role o mouse)" aria-label="Afastar" icon={<ZoomOut className="w-4 h-4" />} />
+            <Button size="icon" variant="outline" onClick={() => zoomAt(1.3)} title="Aproximar (ou role o mouse / pinça)" aria-label="Aproximar" icon={<ZoomIn className="w-4 h-4" />} />
+            <Button size="icon" variant="outline" onClick={fitView} title="Pista inteira (ou duplo clique no mapa)" aria-label="Mostrar a pista inteira" icon={<Scan className="w-4 h-4" />} />
+            <Button size="icon" variant="outline" onClick={toggleFullscreen} title={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} aria-label={fullscreen ? 'Sair da tela cheia' : 'Tela cheia'} icon={fullscreen ? <Minimize className="w-4 h-4" /> : <Maximize className="w-4 h-4" />} />
+          </div>
           <div className="flex items-center gap-3 ml-1 text-[13px] text-fog">
             <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showTrail} onChange={(e) => setShowTrail(e.target.checked)} className="w-4 h-4 accent-roxo" /> Rastro</label>
             <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showGhost} onChange={(e) => setShowGhost(e.target.checked)} className="w-4 h-4 accent-roxo" /> Fantasma da melhor volta</label>
@@ -348,7 +435,7 @@ export default function TrackView({ active }: { active: boolean }) {
         </div>
 
         <TrackHud h={hud} running={running} banner={banner} trackName={T.def.name} />
-        <div ref={wrapRef} className="relative flex-1 min-h-[360px] h-[55vh] lg:h-auto overflow-hidden bg-poco">
+        <div ref={wrapRef} className="relative flex-1 min-h-[360px] h-[62vh] lg:h-auto overflow-hidden bg-poco touch-none cursor-grab active:cursor-grabbing select-none">
           <canvas ref={canvasRef} className="absolute inset-0 block" role="img" aria-label={`Pista ${T.def.name} com o robô seguidor de linha`} />
         </div>
 
