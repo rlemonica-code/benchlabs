@@ -347,25 +347,9 @@ export default function TrackView({ active }: { active: boolean }) {
           </div>
         </div>
 
-        <div ref={wrapRef} className="relative flex-1 min-h-[420px] h-[60vh] lg:h-auto overflow-hidden bg-poco">
+        <TrackHud h={hud} running={running} banner={banner} trackName={T.def.name} />
+        <div ref={wrapRef} className="relative flex-1 min-h-[360px] h-[55vh] lg:h-auto overflow-hidden bg-poco">
           <canvas ref={canvasRef} className="absolute inset-0 block" role="img" aria-label={`Pista ${T.def.name} com o robô seguidor de linha`} />
-          <TrackHud h={hud} running={running} />
-          {banner && (
-            <div role="status" className={`absolute top-3 left-1/2 -translate-x-1/2 z-20 px-4 py-2 rounded-lg font-display text-[18px] font-bold shadow-[0_10px_28px_rgb(0_0_0/0.45)] ${banner.type === 'off' ? 'bg-zebra text-white' : banner.type === 'best' ? 'bg-roxo text-asfalto' : 'bg-chalk text-asfalto'}`}>
-              {banner.text}
-            </div>
-          )}
-          {!running && hud.t === 0 && (
-            <div className="absolute inset-0 z-10 grid place-items-center pointer-events-none">
-              <div className="rounded-xl bg-poco/92 backdrop-blur ring-1 ring-line px-6 py-5 text-center shadow-[0_14px_36px_rgb(0_0_0/0.5)] max-w-sm">
-                <div className="flex justify-center gap-2" aria-hidden="true">
-                  {[0, 1, 2, 3, 4].map((i) => <span key={i} className="w-5 h-5 rounded-full bg-[#3a1416] ring-2 ring-black/60" />)}
-                </div>
-                <div className="mt-3 font-display text-[26px] font-extrabold leading-none text-chalk -skew-x-6">{T.def.name}</div>
-                <p className="mt-2 text-[14px] text-fog leading-relaxed">Ajuste Kp, Ki, Kd e velBase e clique em Largar (ou aperte espaço). Se passar do limite, o robô derrapa e sai da pista.</p>
-              </div>
-            </div>
-          )}
         </div>
 
         <div className="h-44 shrink-0 border-t border-line-soft bg-box flex flex-col md:flex-row min-h-0">
