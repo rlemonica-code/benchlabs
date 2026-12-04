@@ -10,7 +10,9 @@ import {
 import type { CarPose } from './engine/virtualCar';
 import { TeamRadio, speakSeconds, type RadioMessage } from './radio';
 import { TRACE_LEN, type Pt, type TraceHistory } from './render';
+import { BleTransport } from './transports/ble';
 import { SimTransport, type SimOptions } from './transports/simulator';
+import { UsbTransport } from './transports/usb';
 import type { LinkStatus, Transport, TransportHandlers, TransportKind } from './transports/types';
 
 export type FeedTone = 'go' | 'zebra' | 'sinal' | 'roxo' | 'chalk' | 'fog';
@@ -39,7 +41,8 @@ const EMPTY: TelemetryUi = {
 
 /** Cria o transporte de cada tipo (USB e Bluetooth entram aqui). */
 export type TransportFactory = (kind: TransportKind, h: TransportHandlers, sim: SimOptions) => Transport | null;
-const defaultFactory: TransportFactory = (kind, h, sim) => (kind === 'sim' ? new SimTransport(sim, h) : null);
+const defaultFactory: TransportFactory = (kind, h, sim) =>
+  kind === 'sim' ? new SimTransport(sim, h) : kind === 'usb' ? new UsbTransport(h) : new BleTransport(h);
 
 export interface TelemetryRefs {
   hist: TraceHistory;
