@@ -23,6 +23,13 @@ export interface TrackSummary {
   offs: number;
 }
 
+/** Resumo da aba Telemetria (para o contador de falhas no cabeçalho). */
+export interface TeleSummary {
+  connected: boolean;
+  faults: number;
+}
+
+const EMPTY_TELE: TeleSummary = { connected: false, faults: 0 };
 const EMPTY_BENCH: BenchSummary = { done: 0, total: 0, errors: 0, warns: 0, approved: false, running: false, items: [] };
 const EMPTY_TRACK: TrackSummary = { track: 'Interlagos', best: null, laps: 0, offs: 0 };
 
@@ -45,6 +52,8 @@ interface ProgressCtx {
   setBench: (s: BenchSummary) => void;
   track: TrackSummary;
   setTrack: (s: TrackSummary) => void;
+  tele: TeleSummary;
+  setTele: (s: TeleSummary) => void;
   logo: string | null;
   setLogo: (dataUrl: string | null) => void;
 }
@@ -70,6 +79,7 @@ export function AppStateProvider({ children, initialLogo = null }: { children: R
   const [logo, setLogo] = usePersistentState<string | null>('logo', initialLogo, isLogo);
   const [bench, setBench] = useState<BenchSummary>(EMPTY_BENCH);
   const [track, setTrack] = useState<TrackSummary>(EMPTY_TRACK);
+  const [tele, setTele] = useState<TeleSummary>(EMPTY_TELE);
 
   const setGains = useCallback((patch: Partial<Gains>) => setGainsState((g) => ({ ...g, ...patch })), [setGainsState]);
   const resetGains = useCallback(() => setGainsState(DEFAULT_GAINS), [setGainsState]);
@@ -81,8 +91,8 @@ export function AppStateProvider({ children, initialLogo = null }: { children: R
   const lab = useMemo<LabCtx>(() => ({ activeLab, setActiveLab, robotPos, setRobotPos }), [activeLab, setActiveLab, robotPos]);
   const gainsValue = useMemo<GainsCtx>(() => ({ gains, setGains, resetGains }), [gains, setGains, resetGains]);
   const progress = useMemo<ProgressCtx>(
-    () => ({ checklist, toggleChecklist, bench, setBench, track, setTrack, logo, setLogo }),
-    [checklist, toggleChecklist, bench, track, logo, setLogo],
+    () => ({ checklist, toggleChecklist, bench, setBench, track, setTrack, tele, setTele, logo, setLogo }),
+    [checklist, toggleChecklist, bench, track, tele, logo, setLogo],
   );
 
   return (

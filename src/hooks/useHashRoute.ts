@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export type ViewId = 'licoes' | 'bancada' | 'pista';
+export type ViewId = 'licoes' | 'bancada' | 'pista' | 'telemetria';
 
 export const VIEWS: { id: ViewId; label: string; short: string }[] = [
   { id: 'licoes', label: 'Lições & Código', short: 'Lições' },
   { id: 'bancada', label: 'Bancada de Circuitos', short: 'Bancada' },
   { id: 'pista', label: 'Pista F1 & PID', short: 'Pista' },
+  { id: 'telemetria', label: 'Telemetria', short: 'Telem.' },
 ];
 
 const isView = (v: string): v is ViewId => VIEWS.some((x) => x.id === v);
@@ -16,7 +17,7 @@ const readHash = (fallback: ViewId): ViewId => {
 };
 
 /**
- * Navegação por hash (#licoes, #bancada, #pista): funciona no GitHub Pages
+ * Navegação por hash (#licoes, #bancada, #pista, #telemetria): funciona no GitHub Pages
  * sem configuração de servidor e permite mandar o link direto de uma tela.
  */
 export function useHashRoute(fallback: ViewId) {
