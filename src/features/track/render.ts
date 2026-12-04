@@ -3,8 +3,9 @@
 import { LINE_W, SENSOR_PITCH, type Track } from './engine/tracks';
 import { TRACK_MOTORS, type RunState, type TrackConfig } from './engine/physics';
 
-const pathCache = new WeakMap<Track, { path: Path2D; curbs: Path2D[] }>();
+const pathCache = new WeakMap<Track, { path: Path2D }>();
 const miniCache = new WeakMap<Track, string>();
+const labelCache = new WeakMap<Track, { key: string; placed: { r: { x: number; y: number; w: number; h: number }; text: string; main?: boolean }[] }>();
 
 function trackPaths(T: Track) {
   let c = pathCache.get(T);
@@ -12,16 +13,7 @@ function trackPaths(T: Track) {
     const path = new Path2D();
     T.pts.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
     path.closePath();
-    const curbs = T.curbs.map(([a, b]) => {
-      const pp = new Path2D();
-      for (let i = a - 3; i <= b + 3; i++) {
-        const p = T.pts[(i + T.n) % T.n];
-        if (i === a - 3) pp.moveTo(p.x, p.y);
-        else pp.lineTo(p.x, p.y);
-      }
-      return pp;
-    });
-    c = { path, curbs };
+    c = { path };
     pathCache.set(T, c);
   }
   return c;
@@ -93,6 +85,98 @@ export interface SceneOptions {
   cam: 'overview' | 'follow';
   showTrail: boolean;
   showGhost: boolean;
+  showLabels: boolean;
+}
+
+interface Rect { x: number; y: number; w: number; h: number }
+const overlaps = (a: Rect, b: Rect, pad = 0) =>
+  a.x < b.x + b.w + pad && b.x < a.x + a.w + pad && a.y < b.y + b.h + pad && b.y < a.y + a.h + pad;
+
+/** Painéis por cima do canvas (placar, sensores, avisos), em coordenadas do canvas. */
+function overlayRects(wrap: HTMLElement): Rect[] {
+  const base = wrap.getBoundingClientRect();
+  const out: Rect[] = [];
+  wrap.querySelectorAll<HTMLElement>('[data-overlay]').forEach((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) out.push({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
+  });
+  return out;
+}
+
+/**
+ * Visão geral: escolhe a maior área livre dos painéis (à direita do placar,
+ * abaixo dele ou a tela toda acima dos sensores) e encaixa a pista nela.
+ */
+function fitOverview(T: Track, cw: number, ch: number, obs: Rect[]): { k: number; ox: number; oy: number } {
+  const M = 12;
+  const left = Math.max(0, ...obs.filter((o) => o.y < ch / 2 && o.x < cw / 3).map((o) => o.x + o.w));
+  const top = Math.max(0, ...obs.filter((o) => o.y < ch / 2 && o.x < cw / 3).map((o) => o.y + o.h));
+  const bottom = Math.max(0, ...obs.filter((o) => o.y > ch / 2).map((o) => ch - o.y));
+  const areas: Rect[] = [
+    { x: left, y: 0, w: cw - left, h: ch - bottom },
+    { x: 0, y: top, w: cw, h: ch - top - bottom },
+    { x: 0, y: 0, w: cw, h: ch - bottom },
+  ];
+  let best = { k: 0, ox: 0, oy: 0, e: 0 };
+  areas.forEach((a, i) => {
+    if (a.w < 60 || a.h < 60) return;
+    const k = Math.min((a.w - 2 * M) / T.W, (a.h - 2 * M) / T.H);
+    const ox = a.x + (a.w - T.W * k) / 2, oy = a.y + (a.h - T.H * k) / 2;
+    // a tela toda (área 3) só vence se a pista não ficar embaixo do placar
+    // ou se ficar bem maior (tela estreita de celular)
+    const covered = i === 2 && obs.some((o) => o.y < ch / 2 && overlaps(o, { x: ox, y: oy, w: T.W * k, h: T.H * k }));
+    const eff = covered ? k / 1.5 : k;
+    if (eff > best.e) best = { k, ox, oy, e: eff };
+  });
+  if (best.k <= 0) {
+    const k = Math.min((cw - 2 * M) / T.W, (ch - 2 * M) / T.H);
+    best = { k, ox: (cw - T.W * k) / 2, oy: (ch - T.H * k) / 2, e: k };
+  }
+  return best;
+}
+
+/**
+ * Posiciona os nomes das curvas fora do traçado, sem se sobrepor entre si nem
+ * aos painéis. Nome que não cabe em lugar nenhum fica de fora (menos poluição).
+ */
+function placeLabels(ctx: CanvasRenderingContext2D, T: Track, k: number, ox: number, oy: number, cw: number, ch: number, obs: Rect[], items: { i: number; text: string; main?: boolean }[]) {
+  const step = Math.max(1, Math.floor(T.n / 400));
+  const sp: { x: number; y: number }[] = [];
+  for (let i = 0; i < T.n; i += step) sp.push({ x: T.pts[i].x * k + ox, y: T.pts[i].y * k + oy });
+  const clearOf = (r: Rect) => {
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    let m = Infinity;
+    for (const p of sp) {
+      const dx = Math.max(Math.abs(p.x - cx) - r.w / 2, 0), dy = Math.max(Math.abs(p.y - cy) - r.h / 2, 0);
+      m = Math.min(m, Math.hypot(dx, dy));
+    }
+    return m;
+  };
+  const placed: { r: Rect; text: string; main?: boolean }[] = [];
+  for (const it of items) {
+    const p = T.pts[it.i % T.n], q = T.pts[(it.i + 3) % T.n];
+    const sx = p.x * k + ox, sy = p.y * k + oy;
+    const tx = q.x - p.x, ty = q.y - p.y, tl = Math.hypot(tx, ty) || 1;
+    const nx = -ty / tl, ny = tx / tl;
+    const w = ctx.measureText(it.text).width + 6, h = 15;
+    let best: Rect | null = null, bestScore = -Infinity;
+    for (const side of [1, -1]) {
+      for (const d of [10, 18, 28]) {
+        const cx = sx + nx * side * (d + w / 2 * Math.abs(nx) + h / 2 * Math.abs(ny));
+        const cy = sy + ny * side * (d + w / 2 * Math.abs(nx) + h / 2 * Math.abs(ny));
+        const r = { x: cx - w / 2, y: cy - h / 2, w, h };
+        // dentro da lona (e da tela)
+        if (r.x < Math.max(2, ox + 3) || r.y < Math.max(2, oy + 3) || r.x + r.w > Math.min(cw - 2, ox + T.W * k - 3) || r.y + r.h > Math.min(ch - 2, oy + T.H * k - 3)) continue;
+        if (obs.some((o) => overlaps(o, r, 4)) || placed.some((pl) => overlaps(pl.r, r, 3))) continue;
+        const c = clearOf(r);
+        if (c < 4) continue;
+        const score = Math.min(c, 14) - d * 0.3;
+        if (score > bestScore) { bestScore = score; best = r; }
+      }
+    }
+    if (best) placed.push({ r: best, text: it.text, main: it.main });
+  }
+  return placed;
 }
 
 /** Ajusta o tamanho interno do canvas ao tamanho na tela (nitidez em telas retina). */
@@ -115,6 +199,7 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const paths = trackPaths(T);
+  const obs = overlayRects(wrap);
   // câmera
   let k: number, ox: number, oy: number;
   if (ui.cam === 'follow') {
@@ -131,43 +216,24 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
     oy = ch / 2 - cr.cy * k;
   } else {
     cr.init = false;
-    k = Math.min((cw - 30) / T.W, (ch - 30) / T.H);
-    ox = (cw - T.W * k) / 2;
-    oy = (ch - T.H * k) / 2;
+    ({ k, ox, oy } = fitOverview(T, cw, ch, obs));
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = '#141920';
   ctx.fillRect(0, 0, cw, ch);
   ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
-  // gramado com faixas de corte
-  for (let x = 0, j = 0; x < T.W; x += 0.5, j++) {
-    ctx.fillStyle = j % 2 ? '#24582f' : '#1f4f2b';
-    ctx.fillRect(x, 0, Math.min(0.5, T.W - x), T.H);
-  }
-  ctx.lineWidth = 0.01;
-  ctx.strokeStyle = '#14361d';
-  ctx.strokeRect(0, 0, T.W, T.H);
-  // zebras
+  // lona da pista: fundo claro e liso, como a pista real de seguidor de linha
+  const px = 1 / k; // 1 pixel de tela em metros
+  ctx.fillStyle = '#e8ebef';
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') ctx.roundRect(0, 0, T.W, T.H, 10 * px);
+  else ctx.rect(0, 0, T.W, T.H);
+  ctx.fill();
+  ctx.lineWidth = px;
+  ctx.strokeStyle = '#c5ccd5';
+  ctx.stroke();
   ctx.lineJoin = 'round';
-  ctx.lineCap = 'butt';
-  for (const pp of paths.curbs) {
-    ctx.setLineDash([]);
-    ctx.lineWidth = 0.19;
-    ctx.strokeStyle = '#f8fafc';
-    ctx.stroke(pp);
-    ctx.setLineDash([0.025, 0.025]);
-    ctx.strokeStyle = '#dc2626';
-    ctx.stroke(pp);
-  }
-  ctx.setLineDash([]);
-  // faixa da pista (impressa clara) + bordas
   ctx.lineCap = 'round';
-  ctx.lineWidth = 0.164;
-  ctx.strokeStyle = '#8f99a6';
-  ctx.stroke(paths.path);
-  ctx.lineWidth = 0.15;
-  ctx.strokeStyle = '#eef0f3';
-  ctx.stroke(paths.path);
   // largada quadriculada e setores
   const across = (i: number, fn: () => void) => {
     const p = T.pts[i], q = T.pts[(i + 2) % T.n];
@@ -177,7 +243,7 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
     fn();
     ctx.restore();
   };
-  across(0, () => {
+  const drawStart = () => across(0, () => {
     for (let r = 0; r < 2; r++) {
       for (let c = 0; c < 6; c++) {
         ctx.fillStyle = (r + c) % 2 ? '#111827' : '#f8fafc';
@@ -185,14 +251,17 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
       }
     }
   });
-  T.sectorIdx.forEach((si, j) => across(si, () => {
-    ctx.fillStyle = j ? '#3b82f6' : '#facc15';
-    ctx.fillRect(-0.004, -0.075, 0.008, 0.15);
-  }));
-  // fita preta (o que os sensores leem)
-  ctx.lineWidth = LINE_W;
-  ctx.strokeStyle = '#0a0a0a';
+  // fita preta (o que os sensores leem); nunca mais fina que 2,5 px na tela
+  ctx.lineWidth = Math.max(LINE_W, 2.5 * px);
+  ctx.strokeStyle = '#111317';
   ctx.stroke(paths.path);
+  // marcas discretas de setor (S2 e S3)
+  T.sectorIdx.forEach((si, j) => across(si, () => {
+    const len = Math.max(0.07, 9 * px);
+    ctx.fillStyle = j ? '#3b82f6' : '#d97706';
+    ctx.fillRect(-1.5 * px, -len, 3 * px, 2 * len);
+  }));
+  drawStart();
   // marcas de derrapagem
   ctx.fillStyle = 'rgba(17,24,39,0.38)';
   for (const p of S.skids) ctx.fillRect(p.x - 0.005, p.y - 0.005, 0.01, 0.01);
@@ -207,10 +276,10 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
       bins[bi].moveTo(a.x, a.y);
       bins[bi].lineTo(b.x, b.y);
     }
-    ctx.lineWidth = Math.max(0.006, 2.2 / k);
+    ctx.lineWidth = Math.max(0.006, 1.6 / k);
     ctx.lineCap = 'round';
     bins.forEach((pp, i) => {
-      ctx.strokeStyle = `hsla(${210 - i * 30}, 95%, 55%, 0.85)`;
+      ctx.strokeStyle = `hsla(${210 - i * 30}, 90%, 45%, 0.75)`;
       ctx.stroke(pp);
     });
   }
@@ -237,27 +306,24 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   }
   // nomes das curvas (coordenadas de tela)
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.font = '700 13px "Saira Condensed", "Arial Narrow", ui-sans-serif, sans-serif';
+  ctx.font = '600 12px Barlow, ui-sans-serif, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  for (const l of T.labels) {
-    const sx = l.x * k + ox, sy = l.y * k + oy;
-    if (sx < -60 || sy < -20 || sx > cw + 60 || sy > ch + 20) continue;
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(20,25,32,0.9)';
-    ctx.strokeText(l.text, sx, sy);
-    ctx.fillStyle = '#eef2f6';
-    ctx.fillText(l.text, sx, sy);
+  const items = [{ i: 0, text: 'LARGADA', main: true }, ...(ui.showLabels ? T.labels.map((l) => ({ i: l.i, text: l.text })) : [])];
+  const key = `${ui.showLabels}|${k.toFixed(3)}|${ox.toFixed(1)}|${oy.toFixed(1)}|${cw}x${ch}|${obs.map((o) => `${o.x | 0},${o.y | 0},${o.w | 0},${o.h | 0}`).join(';')}`;
+  let lay = labelCache.get(T);
+  if (!lay || lay.key !== key) {
+    lay = { key, placed: placeLabels(ctx, T, k, ox, oy, cw, ch, obs, items) };
+    labelCache.set(T, lay);
   }
-  {
-    const p = T.pts[0];
-    const sx = p.x * k + ox, sy = p.y * k + oy;
-    ctx.font = '800 13px "Saira Condensed", "Arial Narrow", ui-sans-serif, sans-serif';
+  for (const l of lay.placed) {
+    const cx = l.r.x + l.r.w / 2, cy = l.r.y + l.r.h / 2;
+    ctx.font = l.main ? '700 12px Barlow, ui-sans-serif, sans-serif' : '600 12px Barlow, ui-sans-serif, sans-serif';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(20,25,32,0.9)';
-    ctx.strokeText('LARGADA', sx, sy - 0.16 * k - 6);
-    ctx.fillStyle = '#ffc23d';
-    ctx.fillText('LARGADA', sx, sy - 0.16 * k - 6);
+    ctx.strokeStyle = 'rgba(232,235,239,0.92)';
+    ctx.strokeText(l.text, cx, cy);
+    ctx.fillStyle = l.main ? '#b45309' : '#475467';
+    ctx.fillText(l.text, cx, cy);
   }
   // minimapa na câmera que segue o carro
   if (ui.cam === 'follow') {
