@@ -43,8 +43,10 @@ export function DamageMark({ x, y }: { x: number; y: number }) {
   );
 }
 
-export const NanoGraphic = memo(function NanoGraphic({ def, pwr, l, tx, usb, onUsb }: { def: PartDef; pwr: boolean; l: boolean; tx: boolean; usb: boolean; onUsb: () => void }) {
+export const NanoGraphic = memo(function NanoGraphic({ def, pwr, l, tx, usb, onUsb, esp = false }: { def: PartDef; pwr: boolean; l: boolean; tx: boolean; usb: boolean; onUsb: () => void; esp?: boolean }) {
   const W = def.w, H = def.h;
+  // Nano ESP32: placa verde-azulada, USB-C e módulo blindado no lugar do chip ATmega
+  const pcb = esp ? '#0b6e73' : '#0e5aa7', edge = esp ? '#06484c' : '#083b70';
   return (
     <g>
       {usb && (
@@ -55,12 +57,21 @@ export const NanoGraphic = memo(function NanoGraphic({ def, pwr, l, tx, usb, onU
           <text x={48} y={-19} fontSize={5} textAnchor="middle" fill="#cbd5e1" fontFamily={MONO}>USB</text>
         </g>
       )}
-      <rect x={0} y={0} width={W} height={H} rx={5} fill="#0e5aa7" stroke="#083b70" strokeWidth={1.5} />
+      <rect x={0} y={0} width={W} height={H} rx={5} fill={pcb} stroke={edge} strokeWidth={1.5} />
       <rect x={3} y={3} width={W - 6} height={H - 6} rx={3} fill="none" stroke="#7fb8f0" strokeOpacity={0.3} strokeWidth={0.8} />
       <g onPointerDown={stopEv} onClick={onUsb} style={{ cursor: 'pointer' }} role="button" aria-label={usb ? 'Desconectar cabo USB' : 'Conectar cabo USB'}>
-        <title>{usb ? 'Clique para DESCONECTAR o cabo USB' : 'Clique para CONECTAR o cabo USB (alimenta o Nano com 5V)'}</title>
-        <rect x={33} y={-10} width={30} height={22} rx={2} fill="#d1d5db" stroke={usb ? '#22d3ee' : '#9ca3af'} strokeWidth={usb ? 1.4 : 1} />
-        <rect x={38} y={-6} width={20} height={7} rx={1} fill="#4b5563" />
+        <title>{usb ? 'Clique para DESCONECTAR o cabo USB' : 'Clique para CONECTAR o cabo USB (alimenta a placa pela USB)'}</title>
+        {esp ? (
+          <>
+            <rect x={37} y={-8} width={22} height={18} rx={4} fill="#d1d5db" stroke={usb ? '#22d3ee' : '#9ca3af'} strokeWidth={usb ? 1.4 : 1} />
+            <rect x={41} y={-4} width={14} height={5} rx={2.5} fill="#4b5563" />
+          </>
+        ) : (
+          <>
+            <rect x={33} y={-10} width={30} height={22} rx={2} fill="#d1d5db" stroke={usb ? '#22d3ee' : '#9ca3af'} strokeWidth={usb ? 1.4 : 1} />
+            <rect x={38} y={-6} width={20} height={7} rx={1} fill="#4b5563" />
+          </>
+        )}
       </g>
       {def.pins.map((p) => <HeaderPad key={p.key} x={p.x} y={p.y} />)}
       {def.pins.map((p) => (
@@ -75,12 +86,20 @@ export const NanoGraphic = memo(function NanoGraphic({ def, pwr, l, tx, usb, onU
         <rect x={41} y={46} width={14} height={14} rx={2} fill="#e5e7eb" stroke="#9ca3af" />
         <circle cx={48} cy={53} r={4} fill="#9ca3af" />
         <rect x={42} y={76} width={12} height={6} rx={3} fill="#cbd5e1" stroke="#94a3b8" strokeWidth={0.5} />
-        <g transform="translate(48 120) rotate(45)">
-          <rect x={-13} y={-13} width={26} height={26} rx={1.5} fill="#111827" stroke="#374151" />
-          <circle cx={-8} cy={-8} r={1.4} fill="#374151" />
-        </g>
-        <text x={48} y={166} fill="#e0f2fe" fontSize={9} fontWeight={900} textAnchor="middle" fontFamily={MONO}>NANO</text>
-        <text x={48} y={175} fill="#93c5fd" fontSize={5} textAnchor="middle" fontFamily={MONO}>ATmega328P</text>
+        {esp ? (
+          <g>
+            <rect x={30} y={98} width={36} height={44} rx={2} fill="#c7ccd3" stroke="#8b95a1" />
+            <rect x={34} y={102} width={28} height={36} rx={1} fill="none" stroke="#9aa3ae" strokeWidth={0.6} />
+            <text x={48} y={123} fill="#3f4752" fontSize={5} fontWeight={800} textAnchor="middle" fontFamily={MONO}>ESP32-S3</text>
+          </g>
+        ) : (
+          <g transform="translate(48 120) rotate(45)">
+            <rect x={-13} y={-13} width={26} height={26} rx={1.5} fill="#111827" stroke="#374151" />
+            <circle cx={-8} cy={-8} r={1.4} fill="#374151" />
+          </g>
+        )}
+        <text x={48} y={166} fill="#e0f2fe" fontSize={esp ? 8 : 9} fontWeight={900} textAnchor="middle" fontFamily={MONO}>{esp ? 'NANO ESP32' : 'NANO'}</text>
+        <text x={48} y={175} fill={esp ? '#99f6e4' : '#93c5fd'} fontSize={5} textAnchor="middle" fontFamily={MONO}>{esp ? '3,3 V · Wi-Fi · BLE' : 'ATmega328P'}</text>
         {[0, 1, 2].map((r) => [0, 1].map((c) => <circle key={`${r}${c}`} cx={43 + c * 10} cy={188 + r * 8} r={2} fill="#d4a72c" />))}
       </g>
     </g>

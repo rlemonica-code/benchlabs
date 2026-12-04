@@ -3,7 +3,7 @@
 // aba Telemetria aponta o mesmo fio — assim as duas telas contam a mesma história.
 import { buildNets } from '../../bench/engine/circuit';
 import { SENSOR_MAP } from '../../bench/engine/parts';
-import type { Jumpers, Wire } from '../../bench/engine/types';
+import type { BoardId, Jumpers, Wire } from '../../bench/engine/types';
 import type { WireId } from './protocol';
 
 /** Estado físico da fiação (o que está de fato ligado no carro). */
@@ -37,6 +37,8 @@ export interface WiringReport {
   notes: string[];
   /** O Nano está alimentado na montagem (sem isso o carro nem liga). */
   nanoPowered: boolean;
+  /** Placa montada na Bancada (o carro de telemetria usa o Nano ESP32). */
+  board: BoardId;
 }
 
 type Match = 'ok' | 'inv' | null;
@@ -45,7 +47,8 @@ type Match = 'ok' | 'inv' | null;
  * Lê a montagem da Bancada (mesma pinagem do Lab 04) e descreve o carro
  * que ela formaria. Compara por PONTO ELÉTRICO, como os gabaritos da Bancada.
  */
-export function wiringFromCircuit(circuit: { wires: Wire[]; jumpers: Jumpers }): WiringReport {
+export function wiringFromCircuit(circuit: { wires: Wire[]; jumpers: Jumpers; board?: BoardId }): WiringReport {
+  const board: BoardId = circuit.board === 'esp32' ? 'esp32' : 'nano';
   const nets = buildNets(circuit.wires, circuit.jumpers);
   const same = (a: string, b: string): boolean => nets.netOf[a] !== undefined && nets.netOf[a] === nets.netOf[b];
   const loose = new Set<WireId>();
@@ -97,13 +100,24 @@ export function wiringFromCircuit(circuit: { wires: Wire[]; jumpers: Jumpers }):
   // Potência
   if (!(same('bat.POS', 'l298.V12') && same('bat.NEG', 'l298.GND'))) loose.add('V12');
   if (!same('l298.GND', 'nano.GND1')) loose.add('GNDC');
-  const nanoPowered = same('bat.POS', 'nano.VIN') || (circuit.jumpers.EN5V && same('l298.V5', 'nano.V5') && !loose.has('V12'));
-  if (!nanoPowered) notes.push('O Nano não recebe alimentação na montagem (5V da L298N ou BAT+ → VIN).');
+  let nanoPowered: boolean;
+  if (board === 'esp32') {
+    // Nano ESP32: só o VIN (6–21 V) alimenta a placa; o VBUS não é entrada
+    nanoPowered = same('bat.POS', 'nano.VIN') && same('bat.NEG', 'nano.GND1');
+    if (!nanoPowered) notes.push('O Nano ESP32 não recebe alimentação na montagem: ligue BAT+ → VIN (e o GND comum).');
+    if (same('l298.V5', 'nano.V5')) notes.push('O 5V da L298N está no VBUS do Nano ESP32: o VBUS não é entrada, retire esse fio.');
+    if (same('qre.VCC', 'l298.V5') || same('qre.VCC', 'nano.V5')) notes.push('O QRE-8D está no 5V: com o Nano ESP32 ele precisa ir no 3V3.');
+  } else {
+    nanoPowered = same('bat.POS', 'nano.VIN') || (circuit.jumpers.EN5V && same('l298.V5', 'nano.V5') && !loose.has('V12'));
+    if (!nanoPowered) notes.push('O Nano não recebe alimentação na montagem (5V da L298N ou BAT+ → VIN).');
+    notes.push('A Bancada está com o Nano clássico, mas o carro de telemetria usa o Nano ESP32 (Wi-Fi/BLE, 3,3 V). Troque a placa na Bancada para montar como no carro.');
+  }
 
   return {
     hw: { ...PERFECT_HW, loose, invA, invB, swapMotors, sensorReversed, jumperENA, jumperENB },
     notes,
     nanoPowered,
+    board,
   };
 }
 

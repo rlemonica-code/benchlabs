@@ -2,8 +2,8 @@
 // fiação REAL montada pelo aluno.
 import { clamp, fmtV } from '../../../lib/format';
 import { sensorPhysics } from './circuit';
-import { ALL_PINS, CAL_TIME, PART_DEFS, SENSOR_PINS, isGnd, isPwr, roleOf } from './parts';
-import type { Frame, Gains, InputLevel, Issue, MotorState, NetVoltage, Nets, PartId, PinOutput, PowerState, SensorReading } from './types';
+import { ALL_PINS, CAL_TIME, SENSOR_PINS, isGnd, isPwr, partDef, roleOf } from './parts';
+import type { BoardId, Frame, Gains, InputLevel, Issue, MotorState, NetVoltage, Nets, PartId, PinOutput, PowerState, SensorReading } from './types';
 
 export const dutyOf = (o: PinOutput | undefined): number => (o && typeof o === 'object' ? o.pwm : o ?? 0);
 
@@ -18,9 +18,14 @@ export interface FrameInput {
   /** Posição da fita sob os sensores (0..7000). */
   robotPos: number;
   gains: Gains;
+  /** Placa na bancada (muda o nível lógico HIGH: 5 V ou 3,3 V). */
+  board?: BoardId;
 }
 
-export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameInput): Frame {
+export function simulateFrame({ nets, power, lab, ft, robotPos, gains, board = 'nano' }: FrameInput): Frame {
+  const vHigh = board === 'esp32' ? 3.3 : 5;
+  const gndPin = (id: string) => isGnd(id, board);
+  const pwrPin = (id: string) => isPwr(id, board);
   const N = (id: string) => nets.netOf[id];
   const mem = (net: string) => nets.members[net] ?? [];
   const nanoOn = power.nanoOn;
@@ -41,7 +46,7 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
   const cm = mem(N('qre.CTRL'));
   const ctrlDrv = nanoOn ? cm.find(drivenByNano) : undefined;
   let emitOn = true; // pull-up interno: CTRL solto = LEDs ligados
-  if (cm.some(isGnd)) emitOn = false;
+  if (cm.some(gndPin)) emitOn = false;
   else if (ctrlDrv && commonQ) emitOn = dutyOf(outs[nanoKey(ctrlDrv)]) > 0.5;
   emitOn = emitOn && power.qreOn;
 
@@ -51,8 +56,8 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
   const list: SensorReading[] = SENSOR_PINS.map((pk, k) => {
     const m = mem(N(`nano.${pk}`));
     const s = m.filter((id) => roleOf(id) === 'sout');
-    if (m.some(isGnd)) return { v: 0, st: 'gnd' };
-    if (m.some(isPwr)) return { v: 1000, st: 'vcc' };
+    if (m.some(gndPin)) return { v: 0, st: 'gnd' };
+    if (m.some(pwrPin)) return { v: 1000, st: 'vcc' };
     if (!s.length) return { v: noise(k), st: 'float' };
     if (!power.qreOn) return { v: 1000, st: 'off' };
     if (!commonQ) return { v: noise(k), st: 'noref' };
@@ -117,7 +122,7 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
       if (!commonNL) return { d: null, why: 'sem GND comum' };
       return { d: dutyOf(outs[nanoKey(drv[0])]), src: ALL_PINS[drv[0]].label };
     }
-    if (m.some(isGnd)) return { d: 0, src: 'GND' };
+    if (m.some(gndPin)) return { d: 0, src: 'GND' };
     return { d: null, why: 'flutuante (sem sinal)' };
   };
   const L: Record<string, InputLevel> = {};
@@ -160,7 +165,7 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
       if (drv) {
         const o = outs[nanoKey(drv)];
         const d = dutyOf(o);
-        return { v: 5 * d, ref: N('nano.GND1'), pwm: typeof o === 'object' ? d : null };
+        return { v: vHigh * d, ref: N('nano.GND1'), pwm: typeof o === 'object' ? d : null };
       }
     }
     const om = m.find((id) => roleOf(id) === 'mout' && outOf(id) != null);
@@ -175,10 +180,10 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
     else diag.push({ level: 'error', title: 'Duas fontes diferentes no mesmo fio', detail: `${ev.a} (${fmtV(ev.va)}) está brigando com ${ev.b} (${fmtV(ev.vb)}).`, pins: mem(ev.net).slice(0, 6) });
   }
   for (const [part, why] of Object.entries(power.damaged)) {
-    diag.push({ level: 'error', title: `💥 ${PART_DEFS[part as PartId].name} danificado`, detail: `${why}. Na bancada real esta peça teria queimado.`, pins: [] });
+    diag.push({ level: 'error', title: `💥 ${partDef(part as PartId, board).name} danificado`, detail: `${why}. Na bancada real esta peça teria queimado.`, pins: [] });
   }
   if (power.dualSupply) diag.push({ level: 'info', title: 'Nano com duas fontes no 5V', detail: 'USB e 5V externo ao mesmo tempo. Funciona, mas o checklist pede desconectar o USB antes de ligar a bateria.', pins: ['nano.V5'] });
-  if (!nanoOn) diag.push({ level: 'warn', title: 'Arduino Nano desligado', detail: power.nanoWhy, pins: ['nano.V5', 'nano.GND1'] });
+  if (!nanoOn) diag.push({ level: 'warn', title: `${partDef('nano', board).short} desligado`, detail: power.nanoWhy, pins: board === 'esp32' ? ['nano.VIN', 'nano.GND1'] : ['nano.V5', 'nano.GND1'] });
   if (lab !== 1) {
     if (Vs < 3) diag.push({ level: 'warn', title: 'Ponte H sem tensão de potência', detail: 'O borne 12V não recebe a bateria (ou o GND não fecha). Confira a chave ON/OFF e os bornes 12V/GND.', pins: ['l298.V12', 'l298.GND'] });
     else if (!power.l298Logic) diag.push({ level: 'warn', title: 'L298N sem 5V lógico', detail: 'Sem o jumper 5V-EN, o borne 5V precisa receber 5V externos.', pins: ['l298.V5'] });
@@ -190,7 +195,7 @@ export function simulateFrame({ nets, power, lab, ft, robotPos, gains }: FrameIn
     if (lab === 2 && !calibrating) {
       for (const [mm, cmd] of [['motorL', vL], ['motorR', vR]] as const) {
         const r = motors[mm].rpm;
-        if (cmd !== 0 && r !== 0 && Math.sign(r) !== Math.sign(cmd)) diag.push({ level: 'warn', title: `${PART_DEFS[mm].name} girando ao contrário`, detail: 'O firmware manda FRENTE e a roda gira para trás: inverta M+ e M− (ou IN1/IN2 / IN3/IN4).', pins: [`${mm}.P`, `${mm}.N`] });
+        if (cmd !== 0 && r !== 0 && Math.sign(r) !== Math.sign(cmd)) diag.push({ level: 'warn', title: `${partDef(mm, board).name} girando ao contrário`, detail: 'O firmware manda FRENTE e a roda gira para trás: inverta M+ e M− (ou IN1/IN2 / IN3/IN4).', pins: [`${mm}.P`, `${mm}.N`] });
       }
     }
   }

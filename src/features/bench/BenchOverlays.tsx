@@ -4,8 +4,8 @@ import { Route, Spline, Trash2, X } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../components/ui/cx';
 import { fmtV } from '../../lib/format';
-import { ALL_PINS, PART_DEFS, WIRE_COLORS, pinShort } from './engine/parts';
-import type { Frame, JumperKey, Jumpers, NetVoltage, Nets, PartId, Wire } from './engine/types';
+import { WIRE_COLORS, partDef, pinOf, pinShort } from './engine/parts';
+import type { BoardId, Frame, JumperKey, Jumpers, NetVoltage, Nets, PartId, Wire } from './engine/types';
 
 // ---------------------------------------------------------------------------
 // Multímetro
@@ -23,7 +23,7 @@ export interface MeterReading {
 }
 
 /** Cálculo puro da leitura (testável sem React). */
-export function meterReading(meter: MeterState, nets: Nets, frame: Pick<Frame, 'netV'> | null, running: boolean): MeterReading {
+export function meterReading(meter: MeterState, nets: Nets, frame: Pick<Frame, 'netV'> | null, running: boolean, board: BoardId = 'nano'): MeterReading {
   if (!meter.red || !meter.black) {
     return { text: meter.mode === 'V' ? '- - - V' : '- - - Ω', sub: 'Clique em dois pinos: primeiro a ponta VERMELHA (+), depois a PRETA (COM).' };
   }
@@ -42,7 +42,7 @@ export function meterReading(meter: MeterState, nets: Nets, frame: Pick<Frame, '
   if (!a || !b || a.ref !== b.ref) return { text: '0,00 V', sub: 'Sem circuito fechado entre as pontas (ponto flutuante).' };
   const v = a.v - b.v;
   const pwm = a.pwm != null ? ` · PWM ${Math.round(a.pwm * 100)}% (o multímetro mostra a média)` : '';
-  return { text: `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2).replace('.', ',')} V`, sub: `Entre ${pinShort(meter.red)} e ${pinShort(meter.black)}${pwm}` };
+  return { text: `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(2).replace('.', ',')} V`, sub: `Entre ${pinShort(meter.red, board)} e ${pinShort(meter.black, board)}${pwm}` };
 }
 
 export const Multimeter = memo(function Multimeter({ meter, reading, onMode, onRelease }: { meter: MeterState; reading: MeterReading; onMode: (m: 'V' | 'R') => void; onRelease: () => void }) {
@@ -85,13 +85,13 @@ function CardHead({ title, icon, onClose }: { title: string; icon?: ReactNode; o
   );
 }
 
-export const WireInspector = memo(function WireInspector({ wire, onClose, onColor, onRoute, onStraighten, onDelete }: {
-  wire: Wire; onClose: () => void; onColor: (c: string) => void; onRoute: () => void; onStraighten: () => void; onDelete: () => void;
+export const WireInspector = memo(function WireInspector({ wire, board = 'nano', onClose, onColor, onRoute, onStraighten, onDelete }: {
+  wire: Wire; board?: BoardId; onClose: () => void; onColor: (c: string) => void; onRoute: () => void; onStraighten: () => void; onDelete: () => void;
 }) {
   return (
     <div className={CARD} role="dialog" aria-label="Fio selecionado">
       <CardHead title="Fio selecionado" icon={<Spline className="w-4 h-4 text-cobre" />} onClose={onClose} />
-      <p className="font-mono text-[13px] text-chalk">{pinShort(wire.a)} <span className="text-dim">↔</span> {pinShort(wire.b)}</p>
+      <p className="font-mono text-[13px] text-chalk">{pinShort(wire.a, board)} <span className="text-dim">↔</span> {pinShort(wire.b, board)}</p>
       <div className="grid grid-cols-6 gap-2">
         {WIRE_COLORS.map((c) => (
           <button key={c.c} title={c.n} aria-label={`Cor ${c.n}`} aria-pressed={wire.color === c.c} onClick={() => onColor(c.c)}
@@ -109,12 +109,12 @@ export const WireInspector = memo(function WireInspector({ wire, onClose, onColo
   );
 });
 
-export function PartInspector({ part, onClose, batOn, usb, onBat, onUsb, jumpers, onJumper, robotPos, setRobotPos, motor, onResetLayout }: {
-  part: PartId; onClose: () => void; batOn: boolean; usb: boolean; onBat: () => void; onUsb: () => void;
+export function PartInspector({ part, board = 'nano', onClose, batOn, usb, onBat, onUsb, jumpers, onJumper, robotPos, setRobotPos, motor, onResetLayout }: {
+  part: PartId; board?: BoardId; onClose: () => void; batOn: boolean; usb: boolean; onBat: () => void; onUsb: () => void;
   jumpers: Jumpers; onJumper: (k: JumperKey) => void; robotPos: number; setRobotPos: (v: number) => void;
   motor: { v: number; rpm: number } | null; onResetLayout: () => void;
 }) {
-  const def = PART_DEFS[part];
+  const def = partDef(part, board);
   return (
     <div className={CARD} role="dialog" aria-label={def.name}>
       <CardHead title={def.name} onClose={onClose} />
@@ -147,12 +147,12 @@ export function PartInspector({ part, onClose, batOn, usb, onBat, onUsb, jumpers
   );
 }
 
-export function PinTooltip({ pinId, nets, screen, box, running, voltage }: {
-  pinId: string; nets: Nets; screen: { x: number; y: number }; box: { w: number; h: number }; running: boolean; voltage: NetVoltage | null;
+export function PinTooltip({ pinId, board = 'nano', nets, screen, box, running, voltage }: {
+  pinId: string; board?: BoardId; nets: Nets; screen: { x: number; y: number }; box: { w: number; h: number }; running: boolean; voltage: NetVoltage | null;
 }) {
-  const p = ALL_PINS[pinId];
-  const own = pinShort(pinId);
-  const mates = Array.from(new Set((nets.members[nets.netOf[pinId]] ?? []).filter((x) => x !== pinId).map(pinShort))).filter((n) => n !== own);
+  const p = pinOf(pinId, board);
+  const own = pinShort(pinId, board);
+  const mates = Array.from(new Set((nets.members[nets.netOf[pinId]] ?? []).filter((x) => x !== pinId).map((x) => pinShort(x, board)))).filter((n) => n !== own);
   const left = screen.x + 270 > box.w ? Math.max(4, screen.x - 264) : screen.x + 14;
   const top = screen.y + 160 > box.h ? Math.max(4, screen.y - 150) : screen.y + 14;
   return (

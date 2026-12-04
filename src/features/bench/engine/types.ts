@@ -2,8 +2,12 @@
 
 export type PartId = 'qre' | 'l298' | 'nano' | 'motorL' | 'motorR' | 'bat' | 'rail';
 
+/** Placa na bancada: Nano clássico (5 V) ou Nano ESP32 (3,3 V, Wi-Fi e Bluetooth — a do carro de telemetria). */
+export type BoardId = 'nano' | 'esp32';
+
 export type PinRole =
   | 'io' | 'ain' | 'rst' | 'aref'           // Arduino Nano
+  | 'boot' | 'vbus'                        // Nano ESP32 (B0/B1 e VBUS)
   | 'pwr5' | 'pwr33' | 'vin' | 'vin12' | 'vcc' // alimentação
   | 'lin' | 'sout'                          // entradas lógicas / saídas de sensor
   | 'gnd' | 'bat+' | 'bat-'                 // terra e bateria
@@ -65,6 +69,7 @@ export interface Circuit {
   wires: Wire[];
   jumpers: Jumpers;
   pos: PartPositions;
+  board: BoardId;
 }
 
 export interface Nets {
