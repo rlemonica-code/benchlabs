@@ -2,10 +2,10 @@
 // tarefas por Lab e solução das fontes de energia.
 import { fmtV } from '../../../lib/format';
 import {
-  ALL_PINS, FIRMWARE_OUTPUTS, INTERNAL_LINKS, LAB_TASK_GROUPS, PART_DEFS, PIN_IDS, ROLE_MAXV,
-  isGnd, isPwr, pinNames, roleOf,
+  ALL_PINS, FIRMWARE_OUTPUTS, INTERNAL_LINKS, PART_DEFS, PIN_IDS,
+  isGnd as isGndOf, isPwr as isPwrOf, labTaskGroups, maxVOf, pinNames as pinNamesOf, pinOf, roleOf as roleOfBoard,
 } from './parts';
-import type { Issue, IssueLevel, Jumpers, Nets, PartId, Potential, PowerEvent, PowerState, TaskGroup, Wire } from './types';
+import type { BoardId, Issue, IssueLevel, Jumpers, Nets, PartId, Potential, PowerEvent, PowerState, TaskGroup, Wire } from './types';
 
 // ---------------------------------------------------------------------------
 // 1) Redes: pinos + fios + trilhas internas + jumpers
@@ -42,8 +42,14 @@ export function buildNets(wires: Wire[], jumpers: Jumpers): Nets {
 // ---------------------------------------------------------------------------
 // 2) Inspeção da montagem (vale com ou sem energia)
 // ---------------------------------------------------------------------------
-export function lintCircuit(nets: Nets, jumpers: Jumpers, lab: number): Issue[] {
+export function lintCircuit(nets: Nets, jumpers: Jumpers, lab: number, board: BoardId = 'nano'): Issue[] {
   const out: Issue[] = [];
+  const esp = board === 'esp32';
+  const roleOf = (id: string) => roleOfBoard(id, board);
+  const isPwr = (id: string) => isPwrOf(id, board);
+  const isGnd = (id: string) => isGndOf(id, board);
+  const pinNames = (ids: string[]) => pinNamesOf(ids, board);
+  const nano = esp ? 'Nano ESP32' : 'Nano';
   const add = (level: IssueLevel, title: string, detail: string, pins: string[], blink = false) =>
     out.push({ level, title, detail, pins, blink });
   const fwOut = FIRMWARE_OUTPUTS[lab] ?? [];
@@ -68,9 +74,9 @@ export function lintCircuit(nets: Nets, jumpers: Jumpers, lab: number): Issue[] 
         [...pw, ...gn], true);
     }
     if (hasBat) {
-      const weak = m.filter((id) => (ROLE_MAXV[roleOf(id)] ?? Infinity) < 7);
-      if (weak.length) add('error', 'Sobretensão: 7,4V da bateria em pino de 5V',
-        `${pinNames(weak)} aguenta no máximo 5V. A bateria vai no borne 12V da L298N (ou no VIN do Nano).`,
+      const weak = m.filter((id) => (maxVOf(id, board) ?? Infinity) < 7);
+      if (weak.length) add('error', `Sobretensão: 7,4V da bateria em pino de ${esp ? '3,3V' : '5V'}`,
+        `${pinNames(weak)} aguenta no máximo ${esp ? '3,3V' : '5V'}. A bateria vai no borne 12V da L298N (ou no VIN do ${nano}).`,
         ['bat.POS', ...weak], true);
     }
     const p33 = m.filter((id) => roleOf(id) === 'pwr33');
@@ -78,19 +84,33 @@ export function lintCircuit(nets: Nets, jumpers: Jumpers, lab: number): Issue[] 
     if (p33.length && (p5.length || hasBat)) add('error', '3V3 ligado a uma fonte maior',
       'A saída 3,3V do Nano não pode ser ligada ao 5V nem à bateria.', [...p33, ...p5], true);
     if (m.some((id) => roleOf(id) === 'vin') && p5.length && !hasBat) add('warn', 'VIN alimentado com só 5V',
-      'O regulador do Nano precisa de 7–12V no VIN. Para usar o 5V da L298N, ligue no pino 5V do Nano.',
+      esp ? 'O Nano ESP32 precisa de 6–21V no VIN. Ligue a bateria (+) no VIN.' : 'O regulador do Nano precisa de 7–12V no VIN. Para usar o 5V da L298N, ligue no pino 5V do Nano.',
       m.filter((id) => roleOf(id) === 'vin' || roleOf(id) === 'pwr5'));
     if (m.some((id) => roleOf(id) === 'vin12') && (p5.length || p33.length) && !hasBat) add('warn', 'Borne 12V da L298N recebendo só 5V',
       'Os motores ficam fracos e o regulador 5V da placa não funciona. A bateria (+) é que vai no 12V.',
       m.filter((id) => roleOf(id) === 'vin12' || roleOf(id) === 'pwr5'));
 
-    if (nanoIO.length >= 2) add(nanoOut.length >= 2 ? 'error' : 'warn', 'Pinos do Nano ligados entre si',
+    if (esp) {
+      const vbus = m.filter((id) => roleOf(id) === 'vbus');
+      if (vbus.length && (p5.length || hasBat)) add('error', 'VBUS do Nano ESP32 não é entrada de alimentação',
+        'O VBUS só entrega os 5V da USB. Ligar o 5V da L298N (ou a bateria) nele pode queimar a placa ou o computador pelo USB. Alimente o Nano ESP32 pelo VIN (BAT+ → VIN).',
+        [...vbus, ...p5, ...(hasBat ? ['bat.POS'] : [])], true);
+      if (m.includes('qre.VCC') && (p5.length || vbus.length)) add('error', 'QRE-8D no 5V com o Nano ESP32',
+        'Com 5V no sensor, os canais S1..S8 mandam 5V para pinos que aguentam só 3,3V. Alimente o QRE-8D pelo 3V3 do Nano ESP32.',
+        ['qre.VCC', ...p5, ...vbus], true);
+      const boot = m.filter((id) => roleOf(id) === 'boot');
+      if (boot.length && gn.length) add('warn', 'B0/B1 ligados ao GND',
+        'Com B0/B1 no GND na hora do reset, o ESP32 entra em modo de gravação e o programa não roda. Deixe B0 e B1 livres.',
+        [...boot, ...gn]);
+    }
+
+    if (nanoIO.length >= 2) add(nanoOut.length >= 2 ? 'error' : 'warn', `Pinos do ${nano} ligados entre si`,
       `${pinNames(nanoIO)} estão em curto. ${nanoOut.length >= 2 ? 'Duas SAÍDAS brigando podem queimar os pinos.' : 'Cada sinal precisa do seu próprio pino.'}`,
       nanoIO, nanoOut.length >= 2);
 
     for (const id of nanoIO) {
       const isOut = nanoOut.includes(id);
-      const lbl = ALL_PINS[id].label;
+      const lbl = pinOf(id, board).label;
       if (enaJ || enbJ) {
         const j = enaJ ? 'ENA' : 'ENB';
         add(isOut ? 'error' : 'warn', `Jumper ${j} ainda colocado na L298N`,
@@ -155,9 +175,9 @@ export function lintCircuit(nets: Nets, jumpers: Jumpers, lab: number): Issue[] 
 // ---------------------------------------------------------------------------
 // 3) Tarefas do Lab (por ponto elétrico)
 // ---------------------------------------------------------------------------
-export function evalTasks(nets: Nets, jumpers: Jumpers, lab: number): TaskGroup[] {
+export function evalTasks(nets: Nets, jumpers: Jumpers, lab: number, board: BoardId = 'nano'): TaskGroup[] {
   const same = (a: string, b: string) => nets.netOf[a] === nets.netOf[b];
-  return (LAB_TASK_GROUPS[lab] ?? []).map(([title, list]) => ({
+  return labTaskGroups(lab, board).map(([title, list]) => ({
     title,
     items: list.map((t) => {
       let done: boolean;
@@ -174,8 +194,9 @@ export function evalTasks(nets: Nets, jumpers: Jumpers, lab: number): TaskGroup[
 // 4) Fontes e tensões: cada rede recebe { v, ref } = tensão em relação a uma
 //    rede de referência. Sem caminho de volta (GND) não há circuito fechado.
 // ---------------------------------------------------------------------------
-export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jumpers: Jumpers }): PowerState {
+export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jumpers: Jumpers; board?: BoardId }): PowerState {
   const { batOn, usb, jumpers } = opts;
+  const esp = opts.board === 'esp32';
   const N = (id: string) => nets.netOf[id];
   const pot: Record<string, Potential> = {};
   const events: PowerEvent[] = [];
@@ -203,16 +224,21 @@ export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jum
   }
   if (usb) {
     set(N('nano.GND1'), 0, N('nano.GND1'), 'USB (GND)');
-    set(N('nano.V5'), 5, N('nano.GND1'), 'USB 5V');
+    set(N('nano.V5'), 5, N('nano.GND1'), esp ? 'USB 5V (VBUS)' : 'USB 5V');
   }
   const rG = N('l298.GND'), nG = N('nano.GND1');
   for (let i = 0; i < 4; i++) {
     const p12 = pot[N('l298.V12')];
     if (jumpers.EN5V && p12 && p12.ref === rG && p12.v >= 6.5 && p12.v <= 15) set(N('l298.V5'), 5, rG, 'Regulador 5V da L298N');
     const pv = pot[N('nano.VIN')];
-    if (pv && pv.ref === nG && pv.v >= 6.5 && pv.v <= 20) set(N('nano.V5'), 5, nG, 'Regulador do Nano (VIN)');
-    const p5 = pot[N('nano.V5')];
-    if (p5 && p5.ref === nG && p5.v >= 4.3 && p5.v <= 5.6) set(N('nano.V33'), 3.3, nG, '3V3 do Nano');
+    if (esp) {
+      // Nano ESP32: conversor 3,3V alimentado pelo VIN (6–21V) ou pela USB; o VBUS não alimenta a placa
+      if ((pv && pv.ref === nG && pv.v >= 6 && pv.v <= 21) || usb) set(N('nano.V33'), 3.3, nG, '3V3 do Nano ESP32');
+    } else {
+      if (pv && pv.ref === nG && pv.v >= 6.5 && pv.v <= 20) set(N('nano.V5'), 5, nG, 'Regulador do Nano (VIN)');
+      const p5 = pot[N('nano.V5')];
+      if (p5 && p5.ref === nG && p5.v >= 4.3 && p5.v <= 5.6) set(N('nano.V33'), 3.3, nG, '3V3 do Nano');
+    }
   }
   /** number = tensão; null = nada chega; undefined = chega, mas o GND não fecha o circuito */
   const rel = (pin: string, refPin: string): number | null | undefined => {
@@ -221,6 +247,7 @@ export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jum
     return p.ref === N(refPin) ? p.v : undefined;
   };
   const nanoV = rel('nano.V5', 'nano.GND1');
+  const nano33 = rel('nano.V33', 'nano.GND1');
   const qreV = rel('qre.VCC', 'qre.GND');
   const l298Vs = rel('l298.V12', 'l298.GND');
   const l298V5 = rel('l298.V5', 'l298.GND');
@@ -228,9 +255,9 @@ export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jum
   const damaged: Partial<Record<PartId, string>> = {};
   const REF_OF: Partial<Record<PartId, string>> = { nano: 'nano.GND1', l298: 'l298.GND', qre: 'qre.GND' };
   for (const id of PIN_IDS) {
-    const pin = ALL_PINS[id];
+    const pin = pinOf(id, opts.board);
     const refPin = REF_OF[pin.part];
-    const maxV = ROLE_MAXV[pin.role];
+    const maxV = maxVOf(id, opts.board);
     if (!refPin || !maxV) continue;
     const p = pot[N(id)];
     if (p && p.ref === N(refPin) && p.v > maxV + 0.05 && !damaged[pin.part]) {
@@ -238,17 +265,26 @@ export function solvePower(nets: Nets, opts: { batOn: boolean; usb: boolean; jum
     }
   }
 
-  const nanoOn = typeof nanoV === 'number' && nanoV >= 4.3 && nanoV <= 5.6 && !damaged.nano;
+  let nanoOn: boolean;
   let nanoWhy = '';
-  if (damaged.nano) nanoWhy = `Nano danificado: ${damaged.nano}.`;
-  else if (nanoV === null) nanoWhy = 'Nenhuma fonte chega ao 5V do Nano. Conecte o USB ou leve o 5V da L298N até o pino 5V (ou BAT+ no VIN).';
-  else if (nanoV === undefined) nanoWhy = 'Os 5V chegam, mas o GND do Nano não fecha o circuito com a mesma fonte. Ligue o GND do Nano ao GND da L298N/bateria.';
+  if (esp) {
+    nanoOn = typeof nano33 === 'number' && nano33 >= 3.0 && nano33 <= 3.6 && !damaged.nano;
+    const pv = rel('nano.VIN', 'nano.GND1');
+    if (damaged.nano) nanoWhy = `Nano ESP32 danificado: ${damaged.nano}.`;
+    else if (!nanoOn && pv === undefined) nanoWhy = 'A bateria chega ao VIN, mas o GND do Nano ESP32 não fecha o circuito. Ligue o GND do Nano ao GND da L298N/bateria.';
+    else if (!nanoOn) nanoWhy = 'O Nano ESP32 está sem energia. Conecte o USB ou ligue a bateria (+) no VIN (6–21V). O VBUS e o 5V da L298N não alimentam esta placa.';
+  } else {
+    nanoOn = typeof nanoV === 'number' && nanoV >= 4.3 && nanoV <= 5.6 && !damaged.nano;
+    if (damaged.nano) nanoWhy = `Nano danificado: ${damaged.nano}.`;
+    else if (nanoV === null) nanoWhy = 'Nenhuma fonte chega ao 5V do Nano. Conecte o USB ou leve o 5V da L298N até o pino 5V (ou BAT+ no VIN).';
+    else if (nanoV === undefined) nanoWhy = 'Os 5V chegam, mas o GND do Nano não fecha o circuito com a mesma fonte. Ligue o GND do Nano ao GND da L298N/bateria.';
+  }
 
   return {
     pot, events, damaged, nanoOn, nanoWhy,
     qreOn: typeof qreV === 'number' && qreV >= 3.0 && qreV <= 5.6 && !damaged.qre,
     l298Logic: typeof l298V5 === 'number' && l298V5 >= 4.3 && l298V5 <= 5.6 && !damaged.l298,
-    dualSupply: (pot[N('nano.V5')]?.src ?? []).length > 1,
+    dualSupply: !esp && (pot[N('nano.V5')]?.src ?? []).length > 1,
     l298Vs: typeof l298Vs === 'number' ? l298Vs : 0,
     batShort: batOn && batShort,
   };

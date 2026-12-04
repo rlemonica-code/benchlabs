@@ -6,8 +6,8 @@ import { Button } from '../../components/ui/Button';
 import { Progress } from '../../components/ui/Panel';
 import { Segmented } from '../../components/ui/Segmented';
 import { cx } from '../../components/ui/cx';
-import { SENSOR_PINS, WIRE_COLORS } from './engine/parts';
-import type { Issue, IssueLevel, SensorReading, TaskGroup } from './engine/types';
+import { BOARDS, SENSOR_PINS, WIRE_COLORS } from './engine/parts';
+import type { BoardId, Issue, IssueLevel, SensorReading, TaskGroup } from './engine/types';
 
 export type PanelTab = 'tasks' | 'diag' | 'serial' | 'guide';
 
@@ -23,6 +23,8 @@ const DIAG_ICON: Record<IssueLevel, ReactNode> = {
 };
 
 export interface BenchSidePanelProps {
+  board: BoardId;
+  onBoard: (b: BoardId) => void;
   activeLab: number;
   onChangeLab: (id: number) => void;
   tab: PanelTab;
@@ -61,8 +63,25 @@ export const BenchSidePanel = memo(function BenchSidePanel(p: BenchSidePanelProp
   return (
     <aside className="order-2 lg:order-1 lg:w-[350px] shrink-0 border-t lg:border-t-0 lg:border-r border-line-soft bg-poco/60 flex flex-col min-h-0" aria-label="Painel da bancada">
       <div className="p-4 space-y-3 border-b border-line-soft">
+        <div>
+          <span id="bench-board-label" className="text-[13px] text-fog">Placa na bancada</span>
+          <div className="mt-1" role="radiogroup" aria-labelledby="bench-board-label">
+            <div className="grid grid-cols-2 gap-1.5">
+              {(Object.keys(BOARDS) as BoardId[]).map((b) => (
+                <button key={b} role="radio" aria-checked={p.board === b} onClick={() => p.onBoard(b)}
+                  className={cx('py-1.5 px-2 rounded-md ring-1 text-left leading-tight transition-colors', p.board === b ? 'bg-cobre/15 ring-cobre/70 text-chalk' : 'bg-box ring-line text-fog hover:text-chalk')}>
+                  <span className="block text-[14px] font-semibold">{BOARDS[b].short}</span>
+                  <span className="block text-[12px] text-dim">lógica <span className="num">{BOARDS[b].logic}</span>{b === 'esp32' ? ' · Wi-Fi/BLE' : ''}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {p.board === 'esp32' && (
+            <p className="mt-1.5 text-[12px] text-sinal leading-snug">Nano ESP32: bateria (+) no VIN e QRE-8D no 3V3. Os pinos não aguentam 5 V.</p>
+          )}
+        </div>
         <label className="block">
-          <span className="text-[13px] text-fog">Firmware gravado no Nano</span>
+          <span className="text-[13px] text-fog">Firmware gravado no {BOARDS[p.board].short}</span>
           <select
             value={p.activeLab}
             onChange={(e) => p.onChangeLab(Number(e.target.value))}
