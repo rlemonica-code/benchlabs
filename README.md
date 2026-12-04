@@ -36,9 +36,17 @@ Cada aluno pode clicar no emblema do cabeçalho e carregar o logo (fica salvo no
 Para fixar o logo oficial para todo mundo: coloque o arquivo em `public/logo.png` e, em
 [`src/app/config.ts`](src/app/config.ts), troque o valor por `` `${import.meta.env.BASE_URL}logo.png` ``.
 
+## Carro real (telemetria)
+
+O firmware do carro (Arduino Nano ESP32) fica em [`firmware/telemetria`](firmware/telemetria) e usa a
+**mesma pinagem da Bancada**. O protocolo (mensagens, comandos, falhas e nomes dos fios) está em
+[docs/TELEMETRIA.md](docs/TELEMETRIA.md).
+
 ## Estrutura
 
 ```
+firmware/
+  telemetria/     Firmware do carro real (Nano ESP32): Wi-Fi, USB e Bluetooth com o mesmo protocolo
 src/
   app/            App (rotas por hash, telas sob demanda), cabeçalho e configuração
   state/          Contextos: Lab ativo, ganhos PID, progresso e Monitor Serial
@@ -50,6 +58,7 @@ src/
     lessons/      Tela de lições + realce de sintaxe C++
     bench/        Bancada: engine/ (peças, redes, energia, firmware, fios) + interface
     track/        Pista: engine/ (pistas, física, instrutor) + canvas + interface
+    telemetry/    Telemetria: engine/ (protocolo do carro real)
 ```
 
 A lógica dos simuladores (`features/*/engine`) é TypeScript puro, sem React — por isso é coberta por testes
