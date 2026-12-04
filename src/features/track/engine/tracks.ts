@@ -231,7 +231,8 @@ export function buildTrackGeometry(def: TrackDef, step = 0.004, margin = 0.35): 
   const curbs: [number, number][] = [];
   let runStart: number | null = null;
   for (let i = 0; i <= n; i++) {
-    const tight = i < n && radius[i] < 0.45;
+    // só as curvas mais fechadas da pista (até 1,8× o raio mínimo)
+    const tight = i < n && radius[i] < minR * 1.8;
     if (tight && runStart == null) runStart = i;
     else if (!tight && runStart != null) {
       curbs.push([runStart, i]);

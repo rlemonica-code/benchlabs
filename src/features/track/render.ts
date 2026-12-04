@@ -3,7 +3,7 @@
 import { LINE_W, SENSOR_PITCH, type Track } from './engine/tracks';
 import { TRACK_MOTORS, type RunState, type TrackConfig } from './engine/physics';
 
-const pathCache = new WeakMap<Track, { path: Path2D }>();
+const pathCache = new WeakMap<Track, { path: Path2D; curbs: Path2D[] }>();
 const miniCache = new WeakMap<Track, string>();
 const labelCache = new WeakMap<Track, { key: string; placed: { r: { x: number; y: number; w: number; h: number }; text: string; main?: boolean }[] }>();
 
@@ -13,7 +13,16 @@ function trackPaths(T: Track) {
     const path = new Path2D();
     T.pts.forEach((p, i) => (i ? path.lineTo(p.x, p.y) : path.moveTo(p.x, p.y)));
     path.closePath();
-    c = { path };
+    const curbs = T.curbs.filter(([a, b]) => b - a >= 4).map(([a, b]) => {
+      const pp = new Path2D();
+      for (let i = a - 2; i <= b + 2; i++) {
+        const p = T.pts[(i + T.n) % T.n];
+        if (i === a - 2) pp.moveTo(p.x, p.y);
+        else pp.lineTo(p.x, p.y);
+      }
+      return pp;
+    });
+    c = { path, curbs };
     pathCache.set(T, c);
   }
   return c;
@@ -169,7 +178,7 @@ function placeLabels(ctx: CanvasRenderingContext2D, T: Track, k: number, ox: num
         if (r.x < Math.max(2, ox + 3) || r.y < Math.max(2, oy + 3) || r.x + r.w > Math.min(cw - 2, ox + T.W * k - 3) || r.y + r.h > Math.min(ch - 2, oy + T.H * k - 3)) continue;
         if (obs.some((o) => overlaps(o, r, 4)) || placed.some((pl) => overlaps(pl.r, r, 3))) continue;
         const c = clearOf(r);
-        if (c < 4) continue;
+        if (c < 7) continue;
         const score = Math.min(c, 14) - d * 0.3;
         if (score > bestScore) { bestScore = score; best = r; }
       }
@@ -222,18 +231,39 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
   ctx.fillStyle = '#141920';
   ctx.fillRect(0, 0, cw, ch);
   ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
-  // lona da pista: fundo claro e liso, como a pista real de seguidor de linha
   const px = 1 / k; // 1 pixel de tela em metros
-  ctx.fillStyle = '#e8ebef';
+  // gramado com faixas de corte
+  ctx.save();
   ctx.beginPath();
   if (typeof ctx.roundRect === 'function') ctx.roundRect(0, 0, T.W, T.H, 10 * px);
   else ctx.rect(0, 0, T.W, T.H);
-  ctx.fill();
-  ctx.lineWidth = px;
-  ctx.strokeStyle = '#c5ccd5';
-  ctx.stroke();
+  ctx.clip();
+  for (let x = 0, j = 0; x < T.W; x += 0.5, j++) {
+    ctx.fillStyle = j % 2 ? '#24582f' : '#1f4f2b';
+    ctx.fillRect(x, 0, Math.min(0.5, T.W - x), T.H);
+  }
+  ctx.restore();
   ctx.lineJoin = 'round';
+  // faixa da pista estreita (não gruda nos trechos paralelos)
+  const band = Math.max(0.075, 6 * px);
+  // zebras só nas curvas mais fechadas
+  ctx.lineCap = 'butt';
+  for (const pp of paths.curbs) {
+    ctx.lineWidth = band + Math.max(0.024, 3 * px);
+    ctx.strokeStyle = '#f8fafc';
+    ctx.stroke(pp);
+    ctx.setLineDash([Math.max(0.025, 3 * px), Math.max(0.025, 3 * px)]);
+    ctx.strokeStyle = '#dc2626';
+    ctx.stroke(pp);
+    ctx.setLineDash([]);
+  }
   ctx.lineCap = 'round';
+  ctx.lineWidth = band + 2 * px;
+  ctx.strokeStyle = '#8f99a6';
+  ctx.stroke(paths.path);
+  ctx.lineWidth = band;
+  ctx.strokeStyle = '#eef0f3';
+  ctx.stroke(paths.path);
   // largada quadriculada e setores
   const across = (i: number, fn: () => void) => {
     const p = T.pts[i], q = T.pts[(i + 2) % T.n];
@@ -279,7 +309,7 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
     ctx.lineWidth = Math.max(0.006, 1.6 / k);
     ctx.lineCap = 'round';
     bins.forEach((pp, i) => {
-      ctx.strokeStyle = `hsla(${210 - i * 30}, 90%, 45%, 0.75)`;
+      ctx.strokeStyle = `hsla(${210 - i * 30}, 95%, 55%, 0.85)`;
       ctx.stroke(pp);
     });
   }
@@ -320,9 +350,9 @@ export function drawScene(canvas: HTMLCanvasElement, wrap: HTMLElement, S: RunSt
     const cx = l.r.x + l.r.w / 2, cy = l.r.y + l.r.h / 2;
     ctx.font = l.main ? '700 12px Barlow, ui-sans-serif, sans-serif' : '600 12px Barlow, ui-sans-serif, sans-serif';
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(232,235,239,0.92)';
+    ctx.strokeStyle = 'rgba(12,30,18,0.85)';
     ctx.strokeText(l.text, cx, cy);
-    ctx.fillStyle = l.main ? '#b45309' : '#475467';
+    ctx.fillStyle = l.main ? '#ffc23d' : '#eef2f6';
     ctx.fillText(l.text, cx, cy);
   }
   // minimapa na câmera que segue o carro
