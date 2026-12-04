@@ -58,6 +58,7 @@ export default function TrackView({ active }: { active: boolean }) {
   const [cam, setCam] = useState<'overview' | 'follow'>('overview');
   const [showTrail, setShowTrail] = useState(true);
   const [showGhost, setShowGhost] = useState(true);
+  const [showLabels, setShowLabels] = usePersistentState('track-labels', true, (v): v is boolean => typeof v === 'boolean');
   const [hud, setHud] = useState<HudState>(EMPTY_HUD);
   const [laps, setLaps] = useState<Lap[]>([]);
   const [banner, showBanner, clearBanner] = useFlash<Banner>(2600);
@@ -80,8 +81,8 @@ export default function TrackView({ active }: { active: boolean }) {
   const camRef = useRef<Camera>({ cx: 0, cy: 0, zoom: 560, init: false });
   const cfg: TrackConfig = { ...gains, motor, sensorD, onOff, ...opts };
   const cfgRef = useLatest(cfg);
-  const uiRef = useRef({ running, simSpeed, cam, showTrail, showGhost });
-  uiRef.current = { ...uiRef.current, simSpeed, cam, showTrail, showGhost };
+  const uiRef = useRef({ running, simSpeed, cam, showTrail, showGhost, showLabels });
+  uiRef.current = { ...uiRef.current, simSpeed, cam, showTrail, showGhost, showLabels };
   const guideRef = useRef(guide);
   const lastOffRef = useRef<OffInfo | null>(null);
   const skidCeilRef = useLatest(skidCeil);
@@ -342,6 +343,7 @@ export default function TrackView({ active }: { active: boolean }) {
           <div className="flex items-center gap-3 ml-1 text-[13px] text-fog">
             <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showTrail} onChange={(e) => setShowTrail(e.target.checked)} className="w-4 h-4 accent-roxo" /> Rastro</label>
             <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showGhost} onChange={(e) => setShowGhost(e.target.checked)} className="w-4 h-4 accent-roxo" /> Fantasma da melhor volta</label>
+            <label className="flex items-center gap-1.5 cursor-pointer hover:text-chalk"><input type="checkbox" checked={showLabels} onChange={(e) => setShowLabels(e.target.checked)} className="w-4 h-4 accent-roxo" /> Nomes das curvas</label>
           </div>
         </div>
 

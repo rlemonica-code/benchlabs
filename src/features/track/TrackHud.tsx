@@ -40,7 +40,7 @@ export const TrackHud = memo(function TrackHud({ h, running }: { h: HudState; ru
   const curSplits = [h.splits[0] ?? null, h.splits[1] != null && h.splits[0] != null ? h.splits[1] - h.splits[0] : null];
   return (
     <>
-      <div className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 w-44 sm:w-60 rounded-lg overflow-hidden bg-poco/92 backdrop-blur ring-1 ring-line shadow-[0_10px_28px_rgb(0_0_0/0.45)] pointer-events-none" data-testid="track-hud">
+      <div data-overlay className="absolute top-2 left-2 sm:top-3 sm:left-3 z-10 w-44 sm:w-60 rounded-lg overflow-hidden bg-poco/92 backdrop-blur ring-1 ring-line shadow-[0_10px_28px_rgb(0_0_0/0.45)] pointer-events-none" data-testid="track-hud">
         <div className="flex items-stretch">
           <div className="bg-roxo text-asfalto px-2.5 grid place-items-center">
             <span className="num text-[11px] font-bold leading-none">VOLTA</span>
@@ -78,7 +78,7 @@ export const TrackHud = memo(function TrackHud({ h, running }: { h: HudState; ru
         </div>
       </div>
 
-      <div className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-poco/92 backdrop-blur ring-1 ring-line px-3 py-2 shadow-[0_10px_28px_rgb(0_0_0/0.45)] pointer-events-none scale-90 sm:scale-100 origin-bottom" aria-label="Sensores ao vivo">
+      <div data-overlay className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-10 rounded-lg bg-poco/92 backdrop-blur ring-1 ring-line px-3 py-2 shadow-[0_10px_28px_rgb(0_0_0/0.45)] pointer-events-none scale-90 sm:scale-100 origin-bottom" aria-label="Sensores ao vivo">
         <div className="flex items-end gap-1">
           {h.sensors.map((v, i) => (
             <div key={i} className="flex flex-col items-center gap-0.5">
